@@ -70,12 +70,25 @@ twice; the GitHub copy is the authoritative one.
 1. Enable the Zenodo GitHub integration for the repository, cut release
    `v1.0.0`, and replace `[DOI: pending v1.0.0 / Zenodo]` in `paper\main.tex`
    with the minted DOI.
-2. Fill in the `artifact` paths in `verify\claims.yaml` as the component
-   results land, then run `python verify\check_claims.py --claims verify\claims.yaml`.
-   Every entry currently reports `SKIP` because the submodule results are not
-   checked out yet; nothing fails.
+2. Run `python verify\check_claims.py --list` to see which manuscript claims
+   each component step covers, then `python verify\check_claims.py` to run
+   them. The two optional steps (`surrogate`, `inverse-design`) need their
+   entry-point paths filled in at the top of `check_claims.py` to match the
+   real scripts in `diff-negf\surrogate` and `diff-negf\inverse_design`.
 3. Update the figure source paths in `verify\make_figures.py` to match the
    actual script and output names in the two component repositories.
+4. Use a clean Python environment, not base Anaconda: matplotlib built against
+   NumPy 1.x fails to import under NumPy 2.x.
+
+   ```powershell
+   conda create -n negf python=3.11 -y
+   conda activate negf
+   pip install -r components\diff-negf-synaptic\requirements.txt
+   pip install -r components\diff-negf\requirements.txt
+   ```
+
+   Before cutting the Zenodo release, freeze what actually worked:
+   `pip freeze > requirements-lock.txt`.
 
 ## Building the paper on Windows
 

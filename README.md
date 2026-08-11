@@ -45,8 +45,7 @@ diff-negf-journal/
 │   └── figs/               # figures, one PNG per figure in the manuscript
 ├── components/             # pinned submodules (see table above)
 ├── verify/                 # journal-level verification driver
-│   ├── claims.yaml         # every headline number in the paper -> source artefact
-│   ├── check_claims.py     # asserts claims.yaml against archived component data
+│   ├── check_claims.py     # runs each component's verifier, reports coverage
 │   └── make_figures.py     # collects manuscript figures from the components
 ├── Makefile
 ├── setup_repo.ps1          # one-shot git init + submodules + GitHub push (Windows)
@@ -58,32 +57,37 @@ diff-negf-journal/
 ## Reproducing
 
 ```bash
-make verify        # assert every headline number in the paper (fast, archived data)
+make verify        # assert every headline number in the paper
+make verify-fast   # assertions only: no re-optimisation, no figure regen
 make figures       # regenerate all manuscript figures from component outputs
 make paper         # build paper/main.pdf (needs pdflatex + texlive-publishers)
 make rerun-layer1  # full re-run of the coherent-layer experiments
 make rerun-layer2  # full re-run of the multi-state campaigns (long)
 ```
 
-`make verify` is the claim-level gate: it walks `verify/claims.yaml`, which maps
-each number reported in the paper to the artefact that produced it, and fails
-loudly on any mismatch. The table below lists the anchors it checks.
+`make verify` is the claim-level gate. It does not re-implement the component
+checks: it runs each component's own verifier and gates on its exit code, then
+reports which manuscript claims were asserted and which were not. A claim that
+no step covers is a failure, not a silent omission.
 
-| Claim | Value | Section |
+```bash
+python verify/check_claims.py --list        # steps and their manuscript coverage
+python verify/check_claims.py               # run everything
+python verify/check_claims.py --only synaptic
+python verify/check_claims.py --no-figures  # assertions only, skip figure regen
+python verify/check_claims.py --fast         # skip the slow re-optimisation
+```
+
+| Step | Entry point | Manuscript sections |
 |---|---|---|
-| Rectangular-barrier error at `a = 0.0125 nm` | 7.96e-6 | IV-A |
-| Breit–Wigner deviation | 3.3e-16 | IV-A |
-| Transfer-matrix cross-check (double barrier) | 1.2e-10 | IV-A |
-| Kwant cross-check | 1.17e-12 | IV-A |
-| Differentiable vs. NumPy solver | 3.4e-14 | IV-B |
-| Autodiff vs. central FD (worst family) | 1.8e-7 | IV-B |
-| FNO in-family / OOD-tall relative L2 | 3.7% / 14.6% | IV-C |
-| Designed resonance peak | E = 0.160 eV, T = 1.000 | IV-D |
-| Multi-state on/off ratio, baseline NL | 31.2, NL = 0.28 | VI-A |
-| IFT adjoint vs. branch-consistent FD (worst) | 9.7e-6 | VI-B |
-| Champion staircase | NL = 0.155, on/off 7.00 | VI-D |
-| Finer-grid re-simulation | NL = 0.1551, ≤1.6% deviation | VI-D |
-| MNIST champion vs. un-designed | 90.25% vs. 88.31% | VI-E |
+| `benchmarks` | `diff-negf/verification/benchmarks_bw_tmm.py` | IV-A |
+| `kwant` | `diff-negf/verification/kwant_crosscheck.py` | IV-A |
+| `gradients` | `diff-negf/verification/gradient_families.py` | IV-B |
+| `gradients-resonance` | `diff-negf/verification/gradient_resonance.py` | IV-B |
+| `surrogate` | `diff-negf/surrogate/evaluate_worstcase.py` | IV-C |
+| `inverse-design` | `diff-negf/inverse_design/single_target_demo.py` (slow) | IV-D |
+| `multiseed-stats` | `diff-negf/inverse_design/sweep_statistics.py` | IV-D |
+| `synaptic` | `diff-negf-synaptic/src/verify.py` | VI-A to VI-E |
 
 ## Notes
 
