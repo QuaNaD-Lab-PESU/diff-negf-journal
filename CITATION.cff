@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software or manuscript, please cite it as below."
+title: "Verified Differentiable NEGF for Device Inverse Design: From Transmission Targets to Synaptic Weight-Update Characteristics"
+authors:
+  - family-names: "Goutham Kumar"
+    given-names: "Shreyus"
+    orcid: "https://orcid.org/0000-0002-4713-5362"
+    affiliation: "QuaNaD Lab, Department of Electronics and Communication Engineering, PES University - Electronic City Campus, Bengaluru, India"
+version: "1.0.0"
+date-released: "2026-08-11"
+license: MIT
+repository-code: "https://github.com/QuaNaD-Lab-PESU/diff-negf-journal"
+references:
+  - type: software
+    title: "diff-negf: verified differentiable effective-mass NEGF solver"
+    doi: "10.5281/zenodo.21510020"
+    authors:
+      - family-names: "Goutham Kumar"
+        given-names: "Shreyus"
