@@ -1,0 +1,6 @@
+[submodule "components/diff-negf"]
+	path = components/diff-negf
+	url = https://github.com/QuaNaD-Lab-PESU/diff-negf.git
+[submodule "components/diff-negf-synaptic"]
+	path = components/diff-negf-synaptic
+	url = https://github.com/QuaNaD-Lab-PESU/diff-negf-synaptic.git
