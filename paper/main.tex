@@ -32,7 +32,7 @@
 \title{Verified Differentiable NEGF for Device Inverse Design:\\
 From Transmission Targets to Synaptic Weight-Update Characteristics}
 
-\author{Shreyus~Goutham~Kumar%
+\author{Shreyus~Goutham~Kumar,~\IEEEmembership{Member,~IEEE}%
 \thanks{The author is with the Quantum and Nano Devices (QuaNaD) Laboratory,
 Department of Electronics and Communication Engineering, PES University --
 Electronic City Campus, Bengaluru 560100, India
@@ -52,7 +52,7 @@ question---given a device, what does it do?---while gradient-based design needs
 the derivatives of transport observables with respect to design parameters.
 This paper presents a two-layer, verification-first differentiable NEGF stack.
 The \emph{coherent layer} is an open effective-mass one-dimensional solver
-validated against closed-form rectangular-barrier (clean second-order
+validated against closed-form rectangular-barrier (second-order
 convergence to $7.96\times10^{-6}$) and Breit--Wigner ($3.3\times10^{-16}$)
 benchmarks and cross-checked against transfer-matrix and Kwant calculations
 ($1.2\times10^{-10}$, $1.17\times10^{-12}$); its PyTorch twin matches the
@@ -60,7 +60,7 @@ reference to $3.4\times10^{-14}$ with gradients audited against central finite
 differences (relative $L_2$ $1.0\times10^{-8}$--$1.8\times10^{-7}$), ships a
 potential--transmission dataset with designated out-of-family splits on which a
 Fourier neural operator degrades honestly from $3.7\%$ to $11.8$--$14.6\%$
-while beating a parameter-matched multilayer perceptron, and closes an
+while beating a parameter-matched MLP, and closes an
 inverse-design loop in which an independently validated classical
 solver---never the optimiser---grades every design: a bare resonance target
 yields the double-barrier resonant-tunnelling motif ($E=0.160$~eV,
@@ -73,8 +73,11 @@ audited to $9.7\times10^{-6}$ against branch-consistent finite differences),
 and optimises the synaptic weight-update characteristic itself against metrics
 taken from the analog in-memory computing literature. The designed 16-state
 synapse improves update non-linearity from $\NL=0.28$ to $0.155$ at on/off
-$7.0$, transfers unchanged to 64 states, survives independent finer-grid
-re-simulation ($1.6\%$ maximum deviation), and recovers $+1.94$ MNIST accuracy
+$7.0$, transfers unchanged to 64 states, and survives independent finer-grid
+re-simulation ($1.6\%$ maximum deviation); a matched-budget CMA-ES baseline
+is reported candidly, locating the adjoint's advantage in dimension scaling
+and sensitivity analysis rather than low-dimensional search. The designed
+synapse recovers $+1.94$ MNIST accuracy
 points over the un-designed device under a pulsed analog-SGD model, closing
 $83\%$ of the gap to an ideal update.
 \end{abstract}
@@ -559,9 +562,13 @@ magnitude below any physically interesting feature. As a further, fully
 independent check, the same double-barrier structure computed with the
 established Kwant package~\cite{kwant}---which solves the scattering problem
 by wavefunction mode-matching rather than Green's functions---agrees with our
-solver to $1.17\times10^{-12}$, a roundoff-limited residual that varies with
-the host linear-algebra library; the reproducing script, which prints the
-value it measures, is included in the released repository.
+solver to $1.17\times10^{-12}$ on the reference build, a roundoff-limited
+residual that varies with the host linear-algebra library: an independent
+re-run on a different BLAS/LAPACK configuration (SciPy fallback solver,
+Linux) measures $4.9\times10^{-13}$, so residuals anywhere in the
+$10^{-13}$--$10^{-12}$ range confirm the check. The reproducing script,
+which prints the value it measures, is included in the released repository,
+together with a hosted notebook for one-click re-execution.
 Table~\ref{tab:verif1} collects every verification figure quoted for this
 layer, including the differentiable-solver checks of Sec.~\ref{sec:gradcheck}.
 
@@ -735,7 +742,8 @@ barriers and $\sim3\times$ on 4-bump devices, but not much on narrow features
 (whose transmission stays comparatively benign on this grid). Second,
 worst-case \emph{relative} errors exceed 100\% on the tall and 4-bump splits,
 but these happen on near-opaque devices (worst-case device mean transmission
-$\approx0.004$, $\|T\|\approx0.06$) where a small denominator amplifies the
+$0.0037$ on the tall split and $0.0051$ on the 4-bump split,
+$\|T\|\approx0.06$) where a small denominator amplifies the
 ratio; the corresponding worst-case \emph{absolute} errors remain bounded at
 $0.30$--$0.63$ on a unit-scale observable. Both metrics are stated so readers
 can draw their own conclusions; a surrogate confident on near-opaque OOD
@@ -1175,6 +1183,9 @@ B (6-bit) & $\NL=0.154$, on/off 6.8, 64 monotonic states (warm transfer)\\
 C (ablation) & $\NL=0.056$ \emph{via} range collapse $7.0\rightarrow2.2$\\
 D (identifiability) & Staircase to truth floor; $P_r/U_B/W_b$ to
 0.5/3.5/3.3\%; $U_s,V_{\mathrm{read}}$ degenerate\\
+E (CMA-ES baseline) & Matched 6144-solve budget: 5/5 seeds succeed, best
+$\NL=0.135$ at on/off 7.05, median $\NL=0.151$; acceptance in 448 solves
+(median); best confirmed at audit resolution ($\NL=0.137$, 4.9\% deviation)\\
 Confirmation & Champion re-simulated at audit resolution: $\NL=0.1551$,
 on/off 6.99, max grid deviation 1.6\%; gradient spot-audit worst
 $1.5\times10^{-5}$\\
@@ -1222,6 +1233,47 @@ structure: the dominant parameters return tightly ($P_r$ 0.5\%, $U_B$ 3.5\%,
 $W_b$ 3.3\%) while the weakly identifying pair $(U_s,V_{\mathrm{read}})$ sits
 on a near-degenerate compensating manifold (22\%, 13\%)---the staircase itself
 is matched to noise, i.e., feasible-but-non-unique.
+
+\subsubsection{Campaign E (gradient-free baseline)}
+To measure what the adjoint buys on this problem---rather than assert
+it---Campaign A is re-run with CMA-ES~\cite{cmaes} under a strict fairness
+contract: the identical objective, the identical sigmoid-reparameterised
+search space (so both optimisers face one landscape, one set of box
+constraints, and one $z$-space regulariser), the identical warm-along-the-chain
+forward physics on the identical design grid, the identical seed protocol,
+SCF failures penalised rather than backtracked, and the budget matched in
+\emph{state-solves}---one converged self-consistent solve for one
+polarisation state---to the converging adjoint seed's spend of
+$64~\text{steps}\times96=6144$ solves (the complex-step gradient costs
+$(P{+}1)$ staircases per Adam step). The result is reported candidly: on this
+five-parameter stack search, CMA-ES is the stronger optimiser. All five seeds
+succeed where one of four adjoint cold starts converged; the best design
+reaches $\NL=0.135$ at on/off 7.05 (adjoint champion: 0.155 at 7.00) with
+median $\NL=0.151$; and the acceptance criterion (monotonic,
+$\NL\le0.2$, on/off $\ge5$) is met after a median of 448 state-solves, 7\%
+of the budget. The adjoint's advantage on this problem class is therefore
+not the low-dimensional search itself but three things the comparison leaves
+intact: dimension scaling---in the coherent layer the design vector has 81
+components, where one reverse pass supplies every sensitivity
+(Sec.~\ref{sec:gradcheck}) while population-based search grows with
+dimension; the per-parameter sensitivities themselves, which drive the
+identifiability analysis of Campaign D and give first-order variability
+propagation at no additional cost; and the audit chain, since
+machine-checkable derivatives are what the verification ladder is built
+from. The practical recommendation for low-dimensional stack design is a
+hybrid: gradient-free global search, then adjoint refinement and sensitivity
+analysis. Re-simulated at the audit resolution of Sec.~\ref{sec:multistate}
+($a=0.1$~nm, 1400-point grid), the CMA-ES best confirms at $\NL=0.137$,
+on/off 7.13, strictly monotonic---a distinct device meeting the target to
+within confirmation tolerance, and thus a further instance of the
+solution non-uniqueness identified in Campaign D. Its larger design-to-audit
+deviation (4.9\% vs.\ the adjoint champion's 1.6\%) is consistent with a
+design found without the adjoint's smoothness prior: absent
+$\lambda\|\nabla U\|^2$ regularisation, the gradient-free optimum is
+marginally more grid-sensitive, a further small argument for the hybrid
+recommendation. The adjoint champion is retained as the paper's reference
+design because the 6-bit transfer, independent confirmation and analog
+training of Secs.~\ref{sec:campaigns}--\ref{sec:mnist} are all built on it.
 
 \subsubsection{Independent confirmation}
 The champion was re-simulated with the independent forward configuration of
@@ -1415,7 +1467,11 @@ at nearly identical spectra) and reaches the target resonance energy from
 every random start while attaining the unit-transmission peak only from the
 structured flat initialisation. In the self-consistent layer only one of four
 cold starts converges, with two physically interpretable failure classes
-(opaque-trapped and open-trapped) rather than numerical accidents. Target
+(opaque-trapped and open-trapped) rather than numerical accidents; a
+matched-budget CMA-ES baseline (Campaign E) is in fact the stronger
+optimiser on that five-parameter search, locating the adjoint's value in
+dimension scaling, sensitivity information, and auditability rather than in
+low-dimensional search efficiency. Target
 feasibility is likewise not guaranteed---the stop-band study shows what
 infeasibility looks like when it is diagnosed rather than hidden. Designs of
 this type should therefore always be reported with seed statistics, and
@@ -1688,6 +1744,11 @@ Quantum transport simulations based on a three-dimensional phase field,''
 S.~Marzban \emph{et al.}, ``Inverse design in nanophotonics via
 representation learning,'' \emph{Adv. Opt. Mater.}, art. 2502062, 2026.
 
+\bibitem{cmaes}
+N.~Hansen and A.~Ostermeier, ``Completely derandomized self-adaptation in
+evolution strategies,'' \emph{Evol. Comput.}, vol.~9, no.~2, pp.~159--195,
+2001.
+
 \bibitem{maps}
 P.~Gu \emph{et al.}, ``MAPS: Multi-fidelity AI-augmented photonic simulation
 and inverse design infrastructure,'' arXiv:2503.01046, 2025.
@@ -1698,8 +1759,11 @@ and inverse design infrastructure,'' arXiv:2503.01046, 2025.
 % Author biography: please verify/expand before submission.
 % ---------------------------------------------------------------------------
 \begin{IEEEbiographynophoto}{Shreyus Goutham Kumar}
-received the Ph.D. degree in electronics and communication engineering, with a
-dissertation on the modelling and simulation of perovskite solar cells. He is
+(Member, IEEE) received the Ph.D. degree in electronics and communication
+engineering from Visvesvaraya Technological University, Belagavi, India, in
+2025, with a dissertation on the modelling and simulation of perovskite solar
+cells. From 2006 to 2008, he was a Research Assistant with the Ion Beam
+Centre, University of Surrey, Guildford, U.K. He is
 currently an Associate Professor with the Department of Electronics and
 Communication Engineering, PES University -- Electronic City Campus,
 Bengaluru, India, where he leads the Quantum and Nano Devices (QuaNaD)
