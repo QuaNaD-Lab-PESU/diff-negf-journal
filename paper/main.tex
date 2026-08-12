@@ -1334,15 +1334,37 @@ baseline's compressed low-state steps train erratically). The end-to-end claim
 of the paper is thereby closed: a quantum-transport-level design choice, made
 by adjoint gradients, is measurable as neural-network training accuracy.
 
-A companion notebook importing the champion staircase into AIHWKit as a
-\texttt{PiecewiseStepDevice} is provided for exact-toolkit reproduction, and
-the device mapping and analog-network construction were verified against
-AIHWKit~1.1. Toolkit-native execution is currently blocked by a
-binary-compatibility defect in the AIHWKit 1.1.0 PyPI wheel itself: its
-compiled extension fails against PyTorch 2.2, 2.5, 2.9.1 (the declared
-minimum), and 2.13 with distinct missing-symbol and tensor-dimension errors, a
-packaging contradiction we document for upstream report; the notebook runs
-unchanged once a corrected wheel ships.
+\subsubsection{Toolkit-native cross-check}
+The comparison was repeated natively in AIHWKit~1.1.0, with the champion and
+baseline staircases imported as \texttt{PiecewiseStepDevice} profiles and the
+update semantics matched to the model above (pulse budget 3, bound-length
+management off, $\eta=0.05$, five epochs, the same 20\,k training subset,
+three seeds). Devices use the single-device equivalent of the differential-pair
+mapping---weight range $\pm0.6$, mean pulse granularity
+$w_{\max}\overline{\Delta G}/G_\mathrm{sc}=0.04$, and the staircase-derived
+state-dependent step profile. A single device cannot reproduce the pair's
+joint-state dependence exactly; range, mean granularity and profile shape are
+preserved, and the toolkit additionally models DAC/ADC quantisation, output
+noise and bound clipping while omitting the saturation refresh.
+
+The toolkit reproduces the ordering exactly---FP32 $93.86\pm0.23\%$, idealised
+$88.39\pm2.09\%$, champion $75.40\pm0.73\%$, un-designed baseline
+$69.09\pm0.73\%$---with the FP32 references of the two implementations agreeing
+to 0.13 points, confirming a matched protocol. Absolute analog accuracies are
+lower under the fuller non-ideality stack, and the champion's margin over the
+un-designed device \emph{widens} from $+1.94$ to $+6.32$ points; one of three
+baseline seeds diverged, the baseline staircase having the most non-uniform
+steps ($\max\Delta G/\overline{\Delta G}=1.63$) and hence the worst-case local
+granularity. Update granularity is therefore stability-critical and not merely
+accuracy-relevant: mapping the sixteen states single-ended onto $\pm1$ (pulse
+step $0.133$) diverges in nine of nine analog runs at this learning rate, as
+does the toolkit-default pulse budget of 31, whereas the three-pulse
+truncation of our model is unconditionally stable by construction.\footnote{The
+AIHWKit 1.1.0 PyPI wheel declares \texttt{torch>=2.9.1} but requires symbols
+introduced in PyTorch~2.10 and silently misreads tensor metadata under
+PyTorch~$\ge$2.13, so its usable window is PyTorch 2.10--2.12; the results
+above use the pin \texttt{torch==2.12.0}. No Windows wheels are published for
+this release. We report the packaging contradiction upstream.}
 \section{Cross-Cutting Methodological Findings}\label{sec:findings}
 Building both layers under the same verification discipline surfaced a set of
 failure modes that are invisible in a forward-only workflow and that, in our

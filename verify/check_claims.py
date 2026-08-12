@@ -65,7 +65,7 @@ STEPS = [
     dict(id="synaptic", component=L2, cwd="src",
          cmd=["verify.py"],
          covers=["forward_model", "adjoint_audit", "champion",
-                 "confirmation", "mnist"]),
+                 "confirmation", "mnist", "mnist_toolkit"]),
 ]
 
 # The manuscript's headline numbers, for the coverage report. The component
@@ -88,6 +88,8 @@ PAPER_CLAIMS = {
     "champion":            ("VI-D", "NL 0.155 at on/off 7.00; 6-bit 0.154; ablation 2.2"),
     "confirmation":        ("VI-D", "finer grid NL 0.1551, max deviation 1.6%"),
     "mnist":               ("VI-E", "90.25 vs 88.31, gap closure 83%"),
+    "mnist_toolkit":       ("VI-E", "AIHWKit-native 93.86/88.39/75.40/69.09, "
+                                    "margin +6.32, 9/9 divergence at BL=31"),
 }
 
 
