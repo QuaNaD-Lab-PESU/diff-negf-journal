@@ -1,0 +1,38 @@
+# Dependencies for the journal-level verification driver.
+#
+#   python -m pip install -r requirements.txt
+#   python verify/check_claims.py --quiet
+#
+# Loosely pinned on purpose: the goal is that a stranger can run the
+# verifiers, not that they reproduce our exact bytes. All asserted numbers
+# are tolerance-checked and are insensitive to patch-level differences.
+#
+# The stack depends on four third-party packages in total; everything else
+# it uses is in the Python standard library.
+
+numpy>=1.24
+matplotlib>=3.7
+torch>=2.0
+cma>=3.3
+
+# ---------------------------------------------------------------------------
+# Optional, NOT installable from PyPI on all platforms. Both are reported as
+# SKIP by verify/check_claims.py when absent, rather than as failures, and
+# both should be installed in a SEPARATE environment from the one above.
+#
+# kwant   -- cross-check of Sec. IV-A. No Windows wheel; install with
+#              conda install -c conda-forge kwant
+#            Kwant additionally constrains numpy<2, which conflicts with the
+#            unpinned numpy above -- hence the separate environment. A hosted
+#            notebook (linked in the driver's step note) runs this check
+#            without a local install.
+#
+# aihwkit -- toolkit-native cross-check of Sec. VI-E, run from
+#            components/diff-negf-synaptic/src/s4_aihwkit_notebook.ipynb:
+#              pip install torch==2.12.0 torchvision==0.27.0 aihwkit==1.1.0
+#            The published aihwkit 1.1.0 wheels are Linux/macOS only and,
+#            despite declaring torch>=2.9.1, load only against PyTorch
+#            2.10-2.12: below 2.10 the extension fails to import (undefined
+#            symbol TensorImpl::decref_pyobject) and from 2.13 the C++ tile
+#            misreads tensor metadata ("Invalid weights dimensions" for
+#            correctly shaped tensors).

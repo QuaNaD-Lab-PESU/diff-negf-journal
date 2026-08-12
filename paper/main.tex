@@ -79,7 +79,9 @@ is reported candidly, locating the adjoint's advantage in dimension scaling
 and sensitivity analysis rather than low-dimensional search. The designed
 synapse recovers $+1.94$ MNIST accuracy
 points over the un-designed device under a pulsed analog-SGD model, closing
-$83\%$ of the gap to an ideal update.
+$83\%$ of the gap to an ideal update; toolkit-native execution in AIHWKit
+reproduces the ordering under a fuller non-ideality stack, where the margin
+widens to $+6.32$ points.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -307,7 +309,9 @@ structure.
 
 \subsubsection{Analog in-memory training and update non-idealities}
 On the algorithms side, AIHWKit provides the reference open simulator for AIMC
-training and inference under configurable device non-idealities~\cite{aihwkit}.
+training and inference under configurable device non-idealities~\cite{aihwkit};
+we use it in Sec.~\ref{sec:mnist} as an independent toolkit-native check on
+our own pulsed-update model.
 Rasch \emph{et al.} demonstrate that asymmetric, non-linear incremental
 updates are the hardest non-ideality class for in-memory SGD and introduce
 compensating optimisers of the Tiki-Taka family~\cite{rasch}. Recent work maps
@@ -1515,9 +1519,14 @@ near-opaque devices. It is offered as an honest baseline for the released
 benchmark, not as a component of the verified design loop; no design reported
 here was graded by a learned model.
 
-\emph{Scope of the system-level claim.} The MNIST evaluation models update
-non-idealities only, with matrix--vector products kept ideal; it is a
+\emph{Scope of the system-level claim.} The pulsed-SGD MNIST evaluation models
+update non-idealities only, with matrix--vector products kept ideal; it is a
 controlled comparison between staircases, not a projection of end-application
+accuracy. The toolkit-native cross-check of Sec.~\ref{sec:mnist} additionally
+exercises DAC/ADC quantisation, output noise and bound clipping, and
+reproduces the same ordering with a wider champion-over-baseline margin, so
+the comparative conclusion is not an artefact of the restricted
+non-ideality set; neither study, however, is a projection of end-application
 accuracy. Finally, all results are simulation-only: the design outputs are
 stated as fabrication-ready stack specifications to invite experimental
 collaboration.
@@ -1581,7 +1590,13 @@ which aggregates the two component repositories,
 submodules together with the journal-level verification driver. A single entry
 point (\texttt{make verify}) asserts every headline number reported in this
 paper against the archived data and regenerates all figures; full
-per-component re-runs are provided. An archived, versioned release with a
+per-component re-runs are provided. The toolkit-native cross-check of
+Sec.~\ref{sec:mnist} requires the pin \texttt{aihwkit==1.1.0} with
+\texttt{torch==2.12.0} and \texttt{torchvision==0.27.0}: the published
+\texttt{aihwkit}~1.1.0 wheels are Linux/macOS only and, despite declaring
+\texttt{torch>=2.9.1}, load only against PyTorch 2.10--2.12. A hosted notebook
+reproduces that check on a clean environment, and the repository ships the
+dependency manifest for the remaining verifiers. An archived, versioned release with a
 citable DOI accompanies the camera-ready version:
 [DOI: pending v1.0.0 / Zenodo].
 
