@@ -1,5 +1,7 @@
 # Backpropagating Through the Barrier
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21923107.svg)](https://doi.org/10.5281/zenodo.21923107)
+
 **A Verified Differentiable NEGF Stack for Quantum-Transport Device Inverse Design**
 
 Shreyus Goutham Kumar — Quantum and Nano Devices (QuaNaD) Laboratory,
@@ -71,6 +73,9 @@ python verify/check_claims.py --quiet    # run everything, print only the verdic
 Expected result: all steps pass, and every claim checkable on the platform is
 asserted. One claim — the Kwant cross-check — is reported as SKIPPED on Windows,
 because Kwant has no Windows wheel (see *Reproducing the Kwant cross-check*).
+On a clean clone in a fresh virtual environment this reports
+`7 steps ok, 1 skipped, 0 failed; 17/18 manuscript claims asserted`.
+
 
 The component-level `verify.py` scripts also regenerate every figure from
 committed data, so a mismatch between a plotted figure and the archived numbers
@@ -143,9 +148,11 @@ Two notes for anyone re-running:
 
 ## Citing
 
-If you use this code, please cite the archived release (see `CITATION.cff`) and,
-where relevant, the Layer I codebase DOI
-[10.5281/zenodo.21510020](https://doi.org/10.5281/zenodo.21510020).
+If you use this code, please cite the archived release:
+[10.5281/zenodo.21923107](https://doi.org/10.5281/zenodo.21923107)
+
+The Layer I codebase has its own DOI:
+[10.5281/zenodo.21510020](https://doi.org/10.5281/zenodo.21510020)
 
 ## Licence
 

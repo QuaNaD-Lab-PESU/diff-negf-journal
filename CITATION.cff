@@ -18,7 +18,7 @@ authors:
 repository-code: 'https://github.com/QuaNaD-Lab-PESU/diff-negf-journal'
 license: MIT
 version: v1.0.0
-# doi: 10.5281/zenodo.XXXXXXXX      # <- fill in after minting the release DOI
+doi: 10.5281/zenodo.21923107
 keywords:
   - NEGF
   - quantum transport
