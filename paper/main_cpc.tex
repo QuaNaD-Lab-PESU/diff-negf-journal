@@ -1,0 +1,1917 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  Verified Differentiable NEGF for Device Inverse Design
+%  Journal manuscript (Computer Physics Communications, elsarticle class)
+%  Merges two conference-length works:
+%    (I)  Inverse Design of Quantum Transport with a Verified Differentiable
+%         NEGF Solver
+%    (II) Inverse Design of Synaptic Weight Updates with a Verified
+%         Differentiable NEGF Solver
+%  Author: Shreyus Goutham Kumar, QuaNaD Lab, PES University - EC Campus
+%  Compile: pdflatex main -> pdflatex main -> pdflatex main
+%  Requires elsarticle.cls (CTAN / Elsevier author package).
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[preprint,12pt,3p]{elsarticle}
+
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\journal{Computer Physics Communications}
+
+\graphicspath{{figs/}}
+
+\newcommand{\NL}{\mathrm{NL}}
+\newcommand{\dd}{\mathrm{d}}
+\DeclareMathOperator{\Real}{Re}
+\DeclareMathOperator{\Imag}{Im}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Backpropagating Through the Barrier: A Verified Differentiable
+NEGF Stack for Quantum-Transport Device Inverse Design}
+
+\author[pesu]{Shreyus Goutham Kumar}
+\ead{shreyasgouatham@pes.edu}
+\address[pesu]{Quantum and Nano Devices (QuaNaD) Laboratory, Department of
+Electronics and Communication Engineering, PES University -- Electronic City
+Campus, Bengaluru 560100, India}
+
+\begin{abstract}
+The Non-Equilibrium Green's Function (NEGF) formalism answers the forward
+question---given a device, what does it do?---while gradient-based design needs
+the derivatives of transport observables with respect to design parameters.
+This paper presents a two-layer, verification-first differentiable NEGF stack.
+The \emph{coherent layer} is an open effective-mass one-dimensional solver
+validated against closed-form rectangular-barrier (second-order
+convergence to $7.96\times10^{-6}$) and Breit--Wigner ($3.3\times10^{-16}$)
+benchmarks and cross-checked against transfer-matrix and Kwant calculations
+($1.2\times10^{-10}$, $1.17\times10^{-12}$); its PyTorch twin matches the
+reference to $3.4\times10^{-14}$ with gradients audited against central finite
+differences (relative $L_2$ $1.0\times10^{-8}$--$1.8\times10^{-7}$), ships a
+potential--transmission dataset with designated out-of-family splits on which a
+Fourier neural operator degrades honestly from $3.7\%$ to $11.8$--$14.6\%$
+while beating a parameter-matched MLP, and closes an
+inverse-design loop in which an independently validated classical
+solver---never the optimiser---grades every design: a bare resonance target
+yields the double-barrier resonant-tunnelling motif ($E=0.160$~eV,
+$T=1.000$), a pass-band target yields superlattice minibands on all seeds, and
+an infeasible stop-band target is diagnosed as such. The
+\emph{self-consistent layer} adds $K$ ferroelectric polarisation states as
+switchable sheet-charge boundary terms in Poisson's equation, differentiates
+the Poisson--NEGF fixed point by the implicit function theorem (adjoint
+audited to $9.7\times10^{-6}$ against branch-consistent finite differences),
+and optimises the synaptic weight-update characteristic itself against metrics
+taken from the analog in-memory computing literature. The designed 16-state
+synapse improves update non-linearity from $\NL=0.28$ to $0.155$ at on/off
+$7.0$, transfers unchanged to 64 states, and survives independent finer-grid
+re-simulation ($1.6\%$ maximum deviation); a matched-budget CMA-ES baseline
+is reported candidly, locating the adjoint's advantage in dimension scaling
+and sensitivity analysis rather than low-dimensional search. The designed
+synapse recovers $+1.94$ MNIST accuracy
+points over the un-designed device under a pulsed analog-SGD model, closing
+$83\%$ of the gap to an ideal update; toolkit-native execution in AIHWKit
+reproduces the ordering under a fuller non-ideality stack, where the margin
+widens to $+6.32$ points.
+\end{abstract}
+
+\begin{keyword}
+NEGF \sep quantum transport \sep automatic differentiation \sep adjoint method
+\sep inverse design \sep Fourier neural operator \sep differentiable physics
+\sep ferroelectric FET \sep synaptic device \sep analog in-memory computing
+\end{keyword}
+
+\end{frontmatter}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  PROGRAM SUMMARY  (CPC required section)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Program summary}
+\noindent
+\begin{tabular}{@{}p{0.34\textwidth}p{0.60\textwidth}@{}}
+\emph{Program title:} & \texttt{diff-negf} / \texttt{diff-negf-synaptic} \\
+\emph{CPC Library link to program files:} & (to be inserted by Technical Editor) \\
+\emph{Developer's repository link:} &
+\url{https://github.com/QuaNaD-Lab-PESU/diff-negf-journal} \\
+\emph{Code Ocean capsule:} & --- \\
+\emph{Licensing provisions:} & MIT \\
+\emph{Programming language:} & Python 3 (NumPy reference solver; PyTorch
+differentiable twin) \\
+\emph{Supplementary material:} & Archived data, figures and verification logs
+accompany the repository. \\
+\emph{Nature of problem:} &
+Gradient-based inverse design of quantum-transport devices requires
+derivatives of transport observables with respect to design parameters, which
+the standard NEGF formalism does not supply. Where a self-consistent
+Poisson--NEGF fixed point is involved, differentiating the converged solution
+compounds the difficulty. Existing differentiable transport codes rarely
+certify that their gradients and forward solutions are correct, so a design
+returned by an optimiser cannot be distinguished from an artefact of the
+optimiser's own approximations. \\
+\emph{Solution method:} &
+A two-layer, verification-first stack. The coherent layer is an open
+effective-mass 1D NEGF solver with vectorised tridiagonal recursions,
+validated against closed-form rectangular-barrier and Breit--Wigner benchmarks
+and cross-checked against transfer-matrix and Kwant calculations; a PyTorch
+twin supplies reverse-mode gradients audited against branch-consistent central
+finite differences. The self-consistent layer adds $K$ ferroelectric
+polarisation states as switchable sheet-charge boundary terms in Poisson's
+equation and differentiates the Poisson--NEGF fixed point by the implicit
+function theorem, with complex-step differentiation of the warm-started
+self-consistent map. Every design returned by the optimiser is re-simulated by
+the independently validated classical solver, which alone grades it. A single
+verification entry point asserts every headline number in this paper against
+archived campaign data and regenerates all figures. \\
+\emph{Additional comments including restrictions and unusual features:} &
+Both layers are one-dimensional and effective-mass; transport is coherent
+except for a B\"uttiker-probe elastic-dephasing study, and inelastic channels
+are absent. The ferroelectric polarisation is treated quasi-statically,
+without switching kinetics. The Kwant cross-check requires \texttt{conda} and
+has no Windows wheel; a hosted notebook is provided. Verification runs in
+approximately one minute; full campaign regeneration is provided separately. \\
+\end{tabular}
+
+\section{Introduction}
+For five decades, scaling has meant progress in transistors.
+At active-region dimensions of a few nanometres, electrons must be treated as
+waves: they tunnel, interfere, and defy semiclassical description. The
+Non-Equilibrium Green's Function (NEGF) formalism~\cite{datta} is the accepted
+reference for the central quantity of this regime, the energy-resolved
+transmission $T(E)$, from which current, switching behaviour and resonance
+structure follow.
+
+Standard NEGF, however, is forward-only: it maps a device to its behaviour,
+while engineering practice increasingly demands the inverse map. That
+inversion is a solved problem in photonics, where adjoint and gradient-descent
+design of dielectric structures from transmission targets is standard practice
+and has progressed from laboratory demonstrations to foundry-fabricated
+systems~\cite{schul,melati}. The electronic quantum-transport analogue---using
+a transmission target to design a potential profile by differentiating through
+the transport solver itself---is only getting started. AD-NEGF~\cite{adnegf}
+implemented end-to-end differentiable NEGF at the atomistic tight-binding
+level using implicit-layer techniques; DeePTB-NEGF~\cite{deeptb,deeptb2d}
+removes the dominant cost of atomistic NEGF by substituting a learned
+tight-binding Hamiltonian, with reported speed-ups of order
+$10^2$--$10^3$.
+
+Two questions therefore remain open, and this paper answers both with a single
+stack.
+
+\emph{The first is a question of trust.} A differentiable simulator is a chain
+of claims: that the forward model converges to the right answer, that its
+derivatives are the derivatives of that model, that any learned surrogate
+placed in the loop generalises beyond the family it was trained on, and that
+the artefact the optimiser returns is a real device rather than an artefact of
+the optimiser. In the open literature these links are typically asserted
+rather than measured. Differentiable and learned quantum-transport frameworks
+operate at the atomistic level and report neither closed-form benchmarking
+with convergence studies nor direct gradient audits; learned surrogates of
+device behaviour, both classical TCAD~\cite{jang,fan,cai} and quantum-adjacent
+PDE surrogates~\cite{pipi,duruisseaux}, are evaluated predominantly in-family,
+which is precisely the accuracy-guarantee gap that the AD-NEGF authors
+themselves identify as fatal for surrogate methods~\cite{adnegf}. Only in
+photonics is independent confirmation of proposed designs routine, and there
+it is fabrication that supplies it~\cite{schul,melati}.
+
+\emph{The second is a question of purpose.} A transmission spectrum is a
+physicist's target, not an engineer's. The technologically pressing inverse
+problems in nanoelectronics are stated at the level of a system
+specification. Analog in-memory computing (AIMC) provides the sharpest current
+example: each synaptic weight of a neural network is stored as the conductance
+of a programmable non-volatile device, and matrix--vector products are executed
+by Ohm's and Kirchhoff's laws inside a crossbar array~\cite{aihwkit}. On-chip
+training additionally requires each conductance to be nudged in small
+increments that track gradient-descent updates. Real multi-state
+devices---ferroelectric FETs (FeFETs), ferroelectric tunnel junctions (FTJs),
+filamentary and interfacial memristors---update non-linearly and
+asymmetrically: potentiation and depression follow different curves, step
+sizes saturate, and the number of usable states is limited. These update
+non-idealities, rather than read noise, are the dominant driver of accuracy
+loss in analog training~\cite{rasch}. The community's standard responses
+accept the device as given and compensate around it: incremental
+non-identical pulse schemes~\cite{wang}, hardware-aware training and
+specification-mapping methodologies~\cite{wu}, selective and compensated
+update rules~\cite{kang,rasch}, and materials/stack heuristics discovered by
+trial-and-error fabrication~\cite{aabrar,song}. The inverse question, posed at
+the level of device physics---\emph{given the update characteristic that the
+learning algorithm wants, which device delivers it?}---requires exact
+derivatives $\partial G_k/\partial\theta$ through a self-consistent
+quantum-transport fixed point, derivatives that conventional NEGF and TCAD
+stacks do not expose.
+
+This paper builds the answer in two layers. The \emph{coherent layer}
+(Sec.~\ref{sec:layer1}) establishes a device-level differentiable NEGF whose
+every link is measured, and demonstrates functional inverse design against
+transmission targets. The \emph{self-consistent layer}
+(Sec.~\ref{sec:layer2}), reached through the explicit bridge of
+Sec.~\ref{sec:transition}, adds electrostatic self-consistency, multi-state
+programmability and an application-defined objective, and closes the loop from
+a barrier thickness to a neural-network test accuracy. Our contributions are:
+
+\begin{enumerate}
+\item an open effective-mass 1D coherent-NEGF solver validated against two
+closed-form benchmarks with demonstrated $O(a^2)$ convergence and
+cross-checked against two algorithmically independent methods---a
+transfer-matrix calculation and the Kwant package~\cite{kwant}
+(Sec.~\ref{sec:solver});
+\item a PyTorch differentiable implementation with machine-verified gradients
+across three device families and into the near-resonance regime (autodiff vs.\
+central finite differences, relative $L_2$
+$1.0\times10^{-8}$--$1.8\times10^{-7}$; Sec.~\ref{sec:gradcheck});
+\item an open potential--transmission dataset with designated out-of-family
+test splits, and a Fourier Neural Operator (FNO) baseline evaluated honestly
+against a parameter-matched multilayer perceptron on all of them
+(Sec.~\ref{sec:fno});
+\item a verification-loop inverse-design protocol, demonstrated on three
+targets from multiple initialisations---a resonance target from which the
+optimiser discovers a double-barrier device, a pass-band target met by every
+seed with superlattice solutions, and an infeasible stop-band target diagnosed
+as such---all ranked by the independent solver (Sec.~\ref{sec:inverse1});
+\item a multi-state extension of that solver in which $K$ ferroelectric
+polarisation configurations enter the Poisson equation as switchable
+sheet-charge boundary terms, yielding a differentiable map
+$\theta\mapsto\{G_1,\dots,G_K\}$ validated against FTJ phenomenology with
+second-order self-consistent grid convergence (Sec.~\ref{sec:multistate});
+\item a differentiable weight-update loss functional composing linearity,
+potentiation/depression symmetry, dynamic range and state-separation terms,
+built directly from the metrics the AIMC training literature specifies, and
+adjoint inverse-design campaigns for 4-bit ($K=16$) and 6-bit ($K=64$)
+synapses with every gradient audited against branch-consistent central finite
+differences to $9.7\times10^{-6}$ and every champion re-simulated by an
+independent finer-grid configuration (Secs.~\ref{sec:loss}--\ref{sec:campaigns});
+\item system-level closure: the designed conductance staircase is evaluated
+under a pulsed analog-SGD update model on MNIST against idealised and
+un-designed baselines, converting a quantum-transport design choice into a
+measured training-accuracy delta (Sec.~\ref{sec:mnist}); and, cutting across
+both layers, a set of reusable methodological findings on how differentiable
+device simulators fail silently, and what to check
+(Sec.~\ref{sec:findings}).
+\end{enumerate}
+
+We do not claim the first differentiable NEGF (that is
+AD-NEGF~\cite{adnegf}), the atomistic scale (that is
+DeePTB-NEGF~\cite{deeptb}), or the first inverse design in electronics. We
+present the first benchmark-validated, open, effective-mass, design-grade
+differentiable NEGF with an independent confirmation protocol and an open
+surrogate benchmark, and the first adjoint inverse design of a synaptic update
+characteristic through a self-consistent quantum-transport fixed point.
+
+\section{Related Work and Positioning}\label{sec:related}
+Seven bodies of literature bear on this work. The first four concern
+gradient-based design of quantum transport and are surveyed in
+Sec.~\ref{sec:rw-transport}; the last three concern the synaptic-device
+application and are surveyed in Sec.~\ref{sec:rw-synapse}. Each is stated with
+the gap it leaves open.
+
+\subsection{Differentiable, Learned and Surrogate Transport}
+\label{sec:rw-transport}
+
+\subsubsection{Differentiable quantum transport}
+The first end-to-end differentiable NEGF framework, AD-NEGF, was proposed by
+Zhouyin \emph{et al.}~\cite{adnegf}. Implemented in PyTorch at the atomistic
+tight-binding level, it propagates gradients through the self-consistent NEGF
+iteration by implicit differentiation; its demonstrations range from
+derivative-based transport analysis to Hamiltonian parameter fitting and
+dopant-profile optimisation. The framework is designed as materials-oriented
+infrastructure: its validation is done against reference atomistic
+calculations rather than closed-form solutions, and the correctness of its
+gradients is exercised through downstream applications rather than observed in
+a direct numerical inspection. A lightweight differentiable solver at the
+effective-mass device level---one whose forward accuracy permits convergence
+studies against analytic benchmarks and whose derivatives are verified
+explicitly---is therefore not yet available in the open literature.
+
+\subsubsection{Machine-learning-accelerated NEGF}
+A complementary line of research accelerates the NEGF forward problem instead
+of differentiating it. Zou \emph{et al.} proposed DeePTB-NEGF~\cite{deeptb},
+in which deep-learning-predicted tight-binding Hamiltonians replace the costly
+first-principles construction feeding a standard NEGF solve. Reported speed-ups
+reach a factor of order $10^2$--$10^3$, and the framework has been validated
+against measured data for molecular junctions and nanotube transistors at
+realistic device sizes, followed by an extension to two-dimensional
+materials~\cite{deeptb2d}. The learned component is the Hamiltonian
+construction; the transport solve is still conventional and
+non-differentiable, so design gradients with respect to a device potential are
+not available, and accuracy is evaluated within the sampled families of
+materials.
+
+\subsubsection{Classical device simulation by machine learning}
+At the drift-diffusion/TCAD level, machine-learning acceleration is relatively
+mature, as surveyed by Mamun \emph{et al.}~\cite{mamun}. Representative
+approaches include graph neural networks running on device meshes~\cite{jang},
+transfer-learned graph-attention models for design-technology
+co-optimisation~\cite{fan}, and physics-informed formulations that solve the
+coupled Poisson/drift-diffusion system without prior datasets~\cite{cai}.
+These works establish surrogate methodology---training protocols, mesh
+handling, physics-informed losses---but address only semiclassical transport.
+The quantum-coherent regime, with its oscillatory, resonance-dominated
+potential-to-transmission map, is beyond their scope, as are test sets outside
+the training distribution.
+
+\subsubsection{Operator learning and gradient-based inverse design}
+Fourier Neural Operators~\cite{fno} and the general neural-operator
+programme~\cite{neuralop} offer resolution-agnostic surrogates for maps
+between function spaces, and quantum-facing applications have followed:
+surrogate evolution operators for the time-dependent Schr\"odinger equation
+built to respect unitary structure and admit provable accuracy
+guarantees~\cite{patel}, FNO-based forward and inverse pipelines for
+quantum-system control~\cite{pipi}, and FNO-driven, differentiability-enabled
+inverse design of nonlinear photonic devices~\cite{duruisseaux}. In photonics
+more broadly, gradient-based inverse design is a mature
+discipline~\cite{schul,melati}, and fabrication itself gives independent
+confirmation of proposed designs. In electron transport, machine-learning
+optimisation over NEGF-generated data has been shown for thermionic cooling
+devices~\cite{fernandez}, but through surrogate models rather than a
+differentiable transport solve, and without independent re-certification of
+the designs. The photonic template---differentiate the governing solve,
+optimise, confirm independently---has therefore not been carried over to
+effective-mass electronic quantum transport.
+
+\subsection{The Synaptic-Device Application}\label{sec:rw-synapse}
+
+\subsubsection{Synaptic devices and the linearity problem}
+Ferroelectric synaptic devices are among the most promising AIMC candidates. A
+2026 review of oxide-semiconductor neuromorphic devices identifies conductance
+linearity, endurance and variability control as the field's central open
+problems, and explicitly calls for application-anchored, end-to-end evaluation
+of device--workload pairs~\cite{seong}. Experimentally, superlattice FeFET
+stacks~\cite{aabrar}, 2D-channel FeFETs~\cite{song} and van der Waals
+ferroelectric transistors~\cite{wang} report progressively improved linearity
+and symmetry, the last achieving near-linear 128-state updates with dynamic
+range above 120 at 10~fJ/spike under identical pulses~\cite{wang}, while
+surveying that most reported synaptic devices cannot deliver high linearity
+and low power simultaneously. Linearity is further degraded by polycrystalline
+randomness: phase-distribution studies show large device-to-device linearity
+variation traceable to ferroelectric grain statistics~\cite{liusu}. Crucially,
+all of these are forward studies---structures are proposed, fabricated or
+simulated, and then measured; none inverts from a target update curve to a
+structure.
+
+\subsubsection{Analog in-memory training and update non-idealities}
+On the algorithms side, AIHWKit provides the reference open simulator for AIMC
+training and inference under configurable device non-idealities~\cite{aihwkit};
+we use it in Sec.~\ref{sec:mnist} as an independent toolkit-native check on
+our own pulsed-update model.
+Rasch \emph{et al.} demonstrate that asymmetric, non-linear incremental
+updates are the hardest non-ideality class for in-memory SGD and introduce
+compensating optimisers of the Tiki-Taka family~\cite{rasch}. Recent work maps
+device specifications to iso-accuracy contours for inference~\cite{wu} and
+proposes selective update schemes robust to state limitations and variability
+in distributed crossbars~\cite{kang}. These works quantify precisely which
+update characteristics the algorithms need---but treat the device response as
+an exogenous input. They form the demand side of the present paper: the loss
+functional of Sec.~\ref{sec:loss} is constructed directly from their metrics.
+
+\subsubsection{Differentiable, inverse and ferroelectric device simulation}
+In electronics the differentiable-simulation movement is younger than in
+photonics. Differentiable drift-diffusion TCAD with implicit-function-theorem
+gradients at the Newton/Gummel fixed point has appeared, targeting
+doping-profile inverse design~\cite{driffusion}. Surrogate-based inverse design
+remains the dominant electronics paradigm: Bayesian-network active learning
+for HBT epitaxy~\cite{islam}, ANN+NSGA-II optimisation of GaN
+HEMTs~\cite{das}, and ML acceleration of NEGF itself for FTJ
+simulation~\cite{dong}. Surrogates, however, interpose a learned approximation
+between the objective and the physics, with attendant out-of-distribution
+risk; none of the above closes the loop on synaptic update objectives, and
+none audits gradients through a self-consistent quantum-transport fixed point.
+Finally, NEGF treatments of ferroelectric devices exist in forward mode: FTJ
+transport including resonance (Gamow--Siegert) states~\cite{sandu},
+$k\!\cdot\!p$-parameterised AlScN FTJ studies~\cite{maji}, and 3D
+phase-field-coupled FeFET quantum transport~\cite{mori}. These confirm that
+quantum transport materially shapes multi-state conductance in ultrathin
+ferroelectric stacks---i.e., that a compact-model-only inverse design would
+miss the controlling physics---while none provides derivatives.
+
+\subsection{Positioning}\label{sec:positioning}
+Tables~\ref{tab:cap1} and~\ref{tab:cap2} place this work against
+representative prior art at the two levels it operates on. Their columns list
+the capabilities of a design-grade workflow, with precise meanings set out in
+the captions; each entry notes whether the capability is reported in the cited
+work, and a dash indicates scope, not deficiency---the compared systems were
+designed for different purposes, from general-purpose scattering
+calculation~\cite{kwant} to throughput at materials
+scale~\cite{deeptb,deeptb2d} to experimental device
+demonstration~\cite{aabrar,song,wang}.
+
+Read row by row, both tables show the same pattern. The differentiable or
+learned quantum-transport frameworks~\cite{adnegf,deeptb} operate at the
+atomistic level and report neither closed-form benchmarking with convergence
+studies nor direct gradient audits. Learned surrogates of device behaviour are
+evaluated predominantly in-family. Experimental synaptic-device work reports
+multi-state operation and update metrics but is forward-only. AIMC training
+frameworks quantify exactly which update characteristics matter, but the
+device response enters as a fixed input. Ferroelectric NEGF studies supply the
+physics but no derivatives. Only in photonic inverse design is independent
+confirmation of proposed designs standard, and there fabrication provides
+it~\cite{schul,melati,marzban,maps}; no analogue on the simulation side has
+been standard practice in electronic quantum transport. The last row of each
+table is the proposal of this work: the full capability set in one open stack
+at the effective-mass device level, with confirmation supplied on the
+simulation side.
+
+The claimed advance is thus not a new formalism but a verifiable one: each
+link in the analysis-to-design chain is accompanied by evidence that a
+reviewer can re-run.
+
+\begin{table*}[!t]
+\caption{Capability comparison with representative prior art at the
+transport-design level. \checkmark~= capability reported in the cited work;
+---~= outside that work's scope, not a deficiency. ``Benchmark'' means a
+closed-form reference solution with a convergence study; ``gradient audit''
+means autodiff derivatives verified numerically and the error reported;
+``OOD split'' means a test set deliberately outside the training family;
+``independent confirmation'' means proposed designs are graded by a separate,
+separately validated method (in photonics, by fabrication).}
+\label{tab:cap1}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}llcccccccc@{}}
+\toprule
+Work & Model level & Diff. & Benchmark & Gradient & Surrogate & OOD &
+Inverse & Independent & Open code\\
+ & & solver & + convergence & audit & model & split & design &
+confirmation & + dataset\\
+\midrule
+Kwant~\cite{kwant} & Eff.-mass / tight-binding & --- & --- & --- & --- & ---
+& --- & --- & \checkmark\\
+TCAD surrogates~\cite{jang,fan,cai} & Classical drift--diffusion & --- & ---
+& --- & \checkmark & --- & --- & --- & ---\\
+NEGF + ML optimisation~\cite{fernandez} & NEGF + heat (thermionic) & --- &
+--- & --- & \checkmark & --- & \checkmark & --- & ---\\
+DeePTB-NEGF~\cite{deeptb,deeptb2d} & Atomistic TB (learned $H$) & --- & --- &
+--- & \checkmark & --- & --- & --- & \checkmark\\
+AD-NEGF~\cite{adnegf} & Atomistic tight-binding & \checkmark & --- & --- &
+--- & --- & \checkmark & --- & \checkmark\\
+FNO surrogates for quantum/photonic PDEs~\cite{pipi,duruisseaux} & Non-NEGF PDE & \checkmark & --- & --- & \checkmark & --- & \checkmark & ---
+& ---\\
+Photonic inverse design~\cite{schul,melati} & Maxwell (electromagnetic) &
+\checkmark & --- & --- & \checkmark & --- & \checkmark &
+\checkmark~(fabrication) & ---\\
+\textbf{This work (coherent layer)} & Eff.-mass NEGF (device level) &
+\checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark &
+\checkmark~(solver) & \checkmark\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\caption{Capability comparison with representative prior art at the
+synaptic-device design level. \checkmark~= capability reported in the cited
+work; ---~= outside that work's scope, not a deficiency.
+``Self-consistent'': transport coupled to an electrostatic fixed point.
+``Multi-state'': an explicit $K$-level programmable conductance.
+``Update objective'': the optimised quantity is the weight-update
+characteristic itself. ``Gradient audit'': derivatives verified numerically
+against an independent reference, error reported. ``Independent
+confirmation'': designs graded by a separate, separately validated method (in
+photonics, by fabrication; here, by finer-grid forward re-simulation).}
+\label{tab:cap2}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Work & Model level & Diff. & Self- & Multi- & Update & Grad. & Inverse &
+Indep.\\
+ & & solver & cons. & state & objective & audit & design & confirm.\\
+\midrule
+Experimental FeFET/FTJ synapses~\cite{aabrar,song,wang} & Fabricated & --- &
+--- & \checkmark & --- & --- & --- & \checkmark~(meas.)\\
+AIMC training simulators~\cite{aihwkit,rasch} & Tile/algorithm & --- & --- &
+\checkmark & --- & --- & --- & ---\\
+Spec.\ mapping, selective update~\cite{wu,kang} & Tile/algorithm & --- & --- &
+\checkmark & --- & --- & --- & ---\\
+AD-NEGF~\cite{adnegf} & Atomistic TB & \checkmark & \checkmark & --- & --- &
+--- & \checkmark & ---\\
+Differentiable TCAD~\cite{driffusion} & Drift--diff. & \checkmark &
+\checkmark & --- & --- & --- & \checkmark & ---\\
+Surrogate inverse design~\cite{islam,das,dong} & Surrogate & \checkmark & ---
+& --- & --- & --- & \checkmark & ---\\
+Ferroelectric NEGF~\cite{sandu,maji,mori} & Quantum transp. & --- &
+\checkmark & \checkmark & --- & --- & --- & ---\\
+Photonic inverse design~\cite{marzban,maps} & Maxwell & \checkmark & --- &
+--- & --- & --- & \checkmark & \checkmark~(fab.)\\
+\textbf{This work (self-consistent layer)} & Eff.-mass NEGF & \checkmark &
+\checkmark & \checkmark & \checkmark & \checkmark & \checkmark &
+\checkmark~(solver)\\
+\bottomrule
+\end{tabular}
+\end{table*}
+\section{Framework Overview}\label{sec:overview}
+The stack has two layers that share one code path and one discipline.
+
+The \emph{coherent layer} treats the device potential $U(x)$ as the design
+variable and the transmission spectrum $T(E)$ as the observable. It consists
+of (i) an effective-mass coherent-transport solver whose accuracy is validated
+against closed-form benchmarks and independent numerical methods; (ii) a
+differentiable re-implementation whose gradients are audited directly rather
+than assumed; (iii) an openly released potential-to-transmission dataset with
+test splits deliberately designed outside the training family, on which
+surrogate models can be honestly compared; and (iv) an inverse-design protocol
+in which every candidate design proposed by gradient descent is re-simulated
+and graded by the independently validated classical solver.
+
+The \emph{self-consistent layer} keeps that machinery and changes what is
+being designed. The design variable becomes a vector $\theta$ of physical
+stack parameters, the potential becomes the solution of a Poisson equation
+coupled to the NEGF charge, a single device becomes a family of $K$
+programmable states, and the observable becomes the conductance staircase
+$\{G_k\}_{k=1}^{K}$ scored by an objective taken from the AIMC literature.
+Section~\ref{sec:transition} makes that passage explicit.
+
+Throughout, one rule is enforced: no link in the chain is asserted. Forward
+accuracy is measured against closed-form solutions and independent solvers,
+derivatives are measured against finite differences, surrogate generalisation
+is measured on splits built to be out-of-family, and designs are measured by a
+solver that did not produce them.
+
+\section{Layer I: Verified Coherent Differentiable NEGF}\label{sec:layer1}
+
+\subsection{Effective-Mass NEGF Solver and Verification}\label{sec:solver}
+We discretise the 1D effective-mass Schr\"odinger operator on a grid of $N$
+sites with spacing $a$, giving the tridiagonal Hamiltonian
+$H_{ii}=2t_0+U_i$, $H_{i,i\pm1}=-t_0$, with hopping energy
+$t_0=\hbar^2/(2m^{*}a^{2})$. Semi-infinite contacts enter as exact surface
+self-energies $\Sigma_{L/R}(E)=-t_0e^{ika}$ with
+$\cos ka = 1-(E-U_{\mathrm{lead}})/2t_0$ on the retarded branch, broadenings
+$\Gamma_{L/R}=-2\,\Imag\Sigma_{L/R}$, retarded Green's function
+$G=[(E+i0^{+})I-H-\Sigma_L-\Sigma_R]^{-1}$, and Caroli transmission, which in
+1D collapses to $T(E)=\Gamma_L|G_{1N}|^{2}\Gamma_R$~\cite{datta}.
+
+Validation uses the closed-form transmission of a rectangular barrier (height
+$V_0=0.3$~eV, width 3~nm, GaAs $m_r=0.067$), with the grid-cell convention
+that the analytic width equals (barrier sites)~$\times\,a$. Fig.~\ref{fig:1}
+shows agreement across the tunnelling and over-barrier regimes;
+Table~\ref{tab:conv} and Fig.~\ref{fig:2} show the maximum transmission error
+dropping from $2.05\times10^{-3}$ at $a=0.2$~nm to $7.96\times10^{-6}$ at
+$a=0.0125$~nm---a clean slope-2 line, i.e.\ the expected $O(a^{2})$ of the
+discretisation.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig01_solver_validation.png}
+\caption{Validation of the classical solver. (a) A 3~nm rectangular barrier.
+(b) NEGF transmission (thin) overlaid on the exact analytic result (thick
+gray) across tunnelling and over-barrier regimes.}
+\label{fig:1}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Grid convergence against exact analytic transmission.}
+\label{tab:conv}
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}ccc@{}}
+\toprule
+$a$ (nm) & $N$ & $\max_E|T_{\mathrm{NEGF}}-T_{\mathrm{exact}}|$\\
+\midrule
+0.2000 & 75   & $2.05\times10^{-3}$\\
+0.1000 & 150  & $5.10\times10^{-4}$\\
+0.0500 & 300  & $1.27\times10^{-4}$\\
+0.0250 & 600  & $3.18\times10^{-5}$\\
+0.0125 & 1200 & $7.96\times10^{-6}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig02_grid_convergence.png}
+\caption{Maximum transmission error vs.\ grid spacing: second-order
+convergence toward the exact benchmark.}
+\label{fig:2}
+\end{figure}
+
+Two additional checks corroborate the solver beyond the barrier benchmark.
+First, repeating the identical four-step recipe for a single resonant level
+with wide-band self-energies $\Sigma_{L/R}=-i\Gamma_{L/R}/2$ reproduces the
+closed-form Breit--Wigner transmission
+$T(E)=\Gamma_L\Gamma_R/[(E-\varepsilon)^{2}+(\Gamma_L+\Gamma_R)^{2}/4]$ to
+machine precision (maximum deviation $3.3\times10^{-16}$, i.e.\ 1.5 units in
+the last place of double precision, across three $(\Gamma_L,\Gamma_R)$
+configurations; Fig.~\ref{fig:3}a), including the unit resonance peak for
+symmetric coupling. Second, an algorithmically independent cross-check:
+transmission on the identical lattice model computed by the transfer-matrix
+method---$2\times2$ slice-matrix products with lead mode-matching, sharing no
+code path or linear algebra with the Green's-function route---agrees with the
+NEGF solver to a maximum deviation of $1.2\times10^{-10}$ over 900 energies on
+the double-barrier structure of Fig.~\ref{fig:3}b ($N=280$ sites, resonances
+spanning six decades of $T$) and $5.2\times10^{-11}$ on a random three-bump
+potential ($N=241$). The residual $\sim10^{-10}$ reflects the multiplicative
+round-off of transfer matrices in tunnelling regions and lies ten orders of
+magnitude below any physically interesting feature. As a further, fully
+independent check, the same double-barrier structure computed with the
+established Kwant package~\cite{kwant}---which solves the scattering problem
+by wavefunction mode-matching rather than Green's functions---agrees with our
+solver to $1.17\times10^{-12}$ on the reference build, a roundoff-limited
+residual that varies with the host linear-algebra library: an independent
+re-run on a different BLAS/LAPACK configuration (SciPy fallback solver,
+Linux) measures $4.9\times10^{-13}$, so residuals anywhere in the
+$10^{-13}$--$10^{-12}$ range confirm the check. The reproducing script,
+which prints the value it measures, is included in the released repository,
+together with a hosted notebook for one-click re-execution.
+Table~\ref{tab:verif1} collects every verification figure quoted for this
+layer, including the differentiable-solver checks of Sec.~\ref{sec:gradcheck}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig03_bw_transfermatrix.png}
+\caption{Additional verification. (a) The NEGF recipe on a single resonant
+level (thin) overlaid on the closed-form Breit--Wigner transmission (thick
+gray) for symmetric and asymmetric contact couplings; maximum deviation
+$3.3\times10^{-16}$. (b) Double-barrier transmission over six decades: NEGF
+(thin) vs.\ an algorithmically independent transfer-matrix calculation (thick
+gray); maximum deviation $1.2\times10^{-10}$ across 900 energies.}
+\label{fig:3}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Verification summary for the coherent layer. Maximum absolute
+deviation of the solver from each reference; every row is regenerated by a
+script in the released repository.}
+\label{tab:verif1}
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}llc@{}}
+\toprule
+Quantity checked & Reference & Max.\ deviation\\
+\midrule
+Rectangular barrier$^{\dagger}$ & Closed-form transmission &
+$7.96\times10^{-6}$\\
+Single resonant level & Breit--Wigner (analytic) & $3.3\times10^{-16}$\\
+Double barrier & Transfer matrix (indep.) & $1.2\times10^{-10}$\\
+Random three-bump & Transfer matrix (indep.) & $5.2\times10^{-11}$\\
+Double barrier & Kwant~\cite{kwant} (indep.) & $1.17\times10^{-12}$\\
+Differentiable solver & NumPy reference solver & $3.4\times10^{-14}$\\
+Final design $U^{\star}(x)$ & NumPy reference solver & $6.1\times10^{-14}$\\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize $^{\dagger}$At $a=0.0125$~nm; Table~\ref{tab:conv} gives the
+full convergence sequence.}
+\end{table}
+
+\subsection{Differentiable Implementation and Gradient Audit}
+\label{sec:gradcheck}
+The same physics is recast in PyTorch with complex tensors; $T(E)$ is computed
+for all energies by a batched inverse of
+$A(E)=EI-H-\Sigma_L-\Sigma_R$, and reverse-mode automatic differentiation
+propagates through \texttt{torch.linalg.inv}. On a 121-site two-hump test
+potential evaluated at 60 energies, the differentiable solver agrees with the
+NumPy reference to $3.4\times10^{-14}$ (maximum absolute difference in $T$;
+Table~\ref{tab:verif1}), and the full gradient vector
+$\partial(\sum_E T)/\partial U(x)$ agrees with central finite differences
+($\varepsilon=10^{-6}$) to a relative $L_2$ error of $1.5\times10^{-8}$
+(Fig.~\ref{fig:4}); a single reverse pass gives all 121 sensitivities at once,
+where finite differencing required 242 solver runs.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig04_gradient_verification.png}
+\caption{Gradient verification. (a) Two-hump test potential. (b) Sensitivity
+$\partial(\sum_E T)/\partial U(x)$: automatic differentiation (thin) overlaid
+on central finite differences (thick gray); relative $L_2$ error
+$1.5\times10^{-8}$.}
+\label{fig:4}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Gradient verification: autodiff vs.\ central finite differences,
+relative $L_2$ over the full design vector.}
+\label{tab:grad1}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Device family & $N$ & Energy set & rel.\ $L_2$\\
+\midrule
+Single barrier & 130 & 40 broad & $1.0\times10^{-8}$\\
+Double barrier & 140 & 28 broad + 12 near-res. & $2.7\times10^{-8}$\\
+\quad--- res.\ flank & 140 & 1 at $E_{\mathrm{res}}-\gamma$ &
+$5.5\times10^{-8}$\\
+\quad--- res.\ summit$^{\dagger}$ & 140 & 1 at $E_{\mathrm{res}}$ &
+$1.8\times10^{-7}$\\
+Random smooth (worst of 3) & 121 & 40 broad & $1.5\times10^{-8}$\\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize $^{\dagger}\varepsilon=2\times10^{-4}$; smaller steps are
+roundoff-dominated at the near-stationary summit (see text).}
+\end{table}
+
+Verification covers three device families and the stiff near-resonance regime
+(Table~\ref{tab:grad1}). For a single barrier, a double barrier with an energy
+set clustered around its ground resonance ($E_{\mathrm{res}}=0.1063$~eV,
+half-width 18~meV), and random smooth three-bump potentials (three seeds),
+full-vector relative $L_2$ errors lie at $1.0$--$2.7\times10^{-8}$. On the
+resonance \emph{flank} ($E_{\mathrm{res}}-\gamma$), where the gradient is
+steepest ($\max_x|\partial T/\partial U|\approx0.5$, some $600\times$ its
+value at the summit), agreement holds at $5.5\times10^{-8}$. At the resonance
+\emph{summit} the transmission is almost stationary ($T=1$ cannot increase),
+so finite differences---not autodiff---become the limiting instrument: with
+$\varepsilon=10^{-6}$ the apparent discrepancy is $4.2\times10^{-5}$ and grows
+tenfold when $\varepsilon$ shrinks to $10^{-7}$ (measured ratio 9.5 vs.\ the
+$1/\varepsilon$ roundoff prediction of 10), the signature of subtractive
+cancellation on a small gradient; enlarging the step to
+$\varepsilon=2\times10^{-4}$, where truncation and round-off balance, restores
+agreement to $1.8\times10^{-7}$. Every configuration meets the $<10^{-6}$
+acceptance threshold once the finite-difference reference itself is trusted,
+and the summit diagnostic also serves as a warning to practitioners: at
+near-stationary points, a disagreeing finite-difference check should be
+suspected before the autodiff gradient (finding~D1 of
+Sec.~\ref{sec:findings}).
+
+\subsection{Dataset and FNO Surrogate}\label{sec:fno}
+We generate 1000 potential--transmission pairs on a 64-site grid
+($a=0.15$~nm): potentials are sums of one to three Gaussian bumps with centre,
+width $0.4$--$1.6$~nm and height $0.08$--$0.40$~eV sampled uniformly, clipped
+to $[0,0.5]$~eV, with pinned lead regions; labels $T(E)$ on 64 energies in
+$[0.02,0.45]$~eV are computed by the validated classical solver. A 1D FNO (4
+spectral layers, 16 modes, width 48; 307,665 parameters) trained on 800
+samples reaches $3.7\%$ relative $L_2$ error on the 200 held-out samples
+(Fig.~\ref{fig:5}), at 2.2~ms per spectrum on CPU vs.\ 25.6~ms for the direct
+solve ($\approx12\times$ per-sample; batched and GPU inference widen this
+greatly).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig05_fno_surrogate.png}
+\caption{FNO surrogate of the potential-to-transmission map. (a) Surrogate
+(dashed) vs.\ solver truth (thick) on held-out devices, including a sharp
+resonance. (b) Parity over the held-out set; relative $L_2=3.7\%$.}
+\label{fig:5}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Surrogate accuracy in-family and on designated OOD splits: aggregate
+and worst-case per-spectrum relative $L_2$, and worst-case absolute error.}
+\label{tab:fno}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{3}{c}{FNO} & \multicolumn{3}{c}{MLP (matched)}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Split & agg. & worst rel. & $\max|\Delta T|$ & agg. & worst rel. &
+$\max|\Delta T|$\\
+\midrule
+in-family   & 3.7\%  & 24\%  & 0.38 & 5.2\%  & 34\%  & 0.43\\
+OOD-tall    & 14.6\% & 326\% & 0.63 & 19.8\% & 580\% & 0.70\\
+OOD-narrow  & 4.0\%  & 14\%  & 0.30 & 5.0\%  & 15\%  & 0.36\\
+OOD-4bump   & 11.8\% & 218\% & 0.59 & 17.7\% & 303\% & 0.63\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The released dataset also ships with three designated \emph{out-of-family}
+(OOD) splits of 150 devices each, deliberately outside the training generator:
+\emph{tall} (heights $0.40$--$0.50$~eV), \emph{narrow} (widths
+$0.20$--$0.40$~nm) and \emph{4-bump} (four Gaussians). As a baseline for the
+FNO's function-space inductive bias we train a plain multilayer perceptron
+($64\rightarrow493\rightarrow493\rightarrow64$; 307,203 parameters, matched to
+the FNO) under an identical protocol. Table~\ref{tab:fno} reports aggregate
+and per-spectrum worst-case relative $L_2$, and worst-case absolute error, on
+all four splits. Three candid observations follow. First, degradation is
+\emph{direction-dependent}: aggregate error grows $\sim4\times$ on tall
+barriers and $\sim3\times$ on 4-bump devices, but not much on narrow features
+(whose transmission stays comparatively benign on this grid). Second,
+worst-case \emph{relative} errors exceed 100\% on the tall and 4-bump splits,
+but these happen on near-opaque devices (worst-case device mean transmission
+$0.0037$ on the tall split and $0.0051$ on the 4-bump split,
+$\|T\|\approx0.06$) where a small denominator amplifies the
+ratio; the corresponding worst-case \emph{absolute} errors remain bounded at
+$0.30$--$0.63$ on a unit-scale observable. Both metrics are stated so readers
+can draw their own conclusions; a surrogate confident on near-opaque OOD
+devices should not be relied on for tunnelling-current forecasts there. Third,
+the FNO outperforms the matched MLP on every split and every metric, with the
+margin widening out-of-family (e.g., $14.6\%$ vs.\ $19.8\%$ aggregate on
+tall)---the function-space advantage is shown, not assumed.
+
+\subsection{Inverse Design under Independent Verification}\label{sec:inverse1}
+The design vector is the potential $U(x)$ on an 81-site, 8~nm device,
+parameterised as $U=U_{\max}\sigma(\theta)\odot m$ with $U_{\max}=0.45$~eV,
+sigmoid box constraints, and a mask $m$ pinning six lead sites per side to
+zero. The loss is the mean-squared mismatch to a target spectrum
+$T^{\star}(E)$ plus a smoothness penalty $\lambda\|\nabla U\|_2^{2}$
+($\lambda=2\times10^{-3}$), minimised by Adam (lr 0.04, 750 iterations)
+through the differentiable solver. \emph{Protocol:} the proposed
+$U^{\star}(x)$ is then re-simulated by the independently validated classical
+solver of Sec.~\ref{sec:solver}, and all reported metrics come from that
+solver, never from the optimiser.
+
+\subsubsection{Resonance target}
+The target is a Lorentzian resonance at $E_0=0.16$~eV (width 14~meV,
+amplitude 0.97). Starting from a near-flat initialisation, the optimiser finds
+a double-barrier profile---two barriers of $\approx0.44$~eV surrounding a
+$\approx3$~nm well---i.e., it finds the resonant-tunnelling motif from a
+purely functional specification (Fig.~\ref{fig:6}). The classical solver
+confirms the designed peak at $E=0.160$~eV with $T=1.000$; differentiable and
+classical solvers agree on the final structure to $6.1\times10^{-14}$.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig06_inverse_design_rtd.png}
+\caption{Verified inverse design. (a) Target resonance at 0.16~eV (thick gray)
+and the spectrum achieved by the designed device (rust), as confirmed by the
+independent classical solver. (b) The discovered potential: a double barrier,
+found by gradient descent from a nearly flat start.}
+\label{fig:6}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig07_multiseed.png}
+\caption{Multi-seed study. (a) The pass-band target is met by all five seeds
+(rust, best shown); the stop-band target fails identically across seeds
+(steel, best shown)---an infeasible specification in this design space, and
+visibly so. (b) The pass-band solution: gradient descent invents a
+superlattice, engineering a miniband from a functional target.}
+\label{fig:7}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Multi-seed inverse-design statistics; all metrics from the
+independent classical solver.}
+\label{tab:multiseed}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & & & MSE best/med.\\
+Target (criterion) & Success & Key observable & ($\times10^{-2}$)\\
+\midrule
+Resonance: $|E_{\mathrm{pk}}-E_0|\le7$~meV & 5/5 &
+$E_{\mathrm{pk}}=0.160$~eV & 1.38 / 1.40$^{\dagger}$\\
+\quad + $T_{\mathrm{pk}}\ge0.9$ (random init) & 0/5 &
+$T_{\mathrm{pk}}=0.80$--$0.87$ & ---\\
+\quad + $T_{\mathrm{pk}}\ge0.9$ (flat init, Fig.~\ref{fig:6}) & 1/1 &
+$T_{\mathrm{pk}}=1.000$ & 1.41 / ---\\
+Pass-band (in $\ge0.7$, out $\le0.15$) & 5/5 & in 0.73 / out 0.09 &
+2.05 / 2.06\\
+Stop-band (notch $\le0.3$, high $\ge0.5$) & 0/5 & notch floor 0.76 &
+5.11 / 5.12\\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize $^{\dagger}$Worst of the six resonance runs:
+$1.42\times10^{-2}$.}
+\end{table}
+
+\subsubsection{Multi-seed study}
+Beyond the single flat-initialisation demonstration, we run three targets of
+increasing difficulty from five random initialisations each
+($\theta_0\sim\mathcal{N}(-1.5,0.3^{2})$ per site, same protocol otherwise),
+judging every run solely by the classical solver
+(Table~\ref{tab:multiseed}). (i) \emph{Resonance} (the Lorentzian target
+above): all five seeds set the transmission peak at exactly $E=0.160$~eV but
+reach peak heights of only $0.80$--$0.87$, converging to three-to-six-barrier
+local minima; the unit-height peak needs the symmetric double-barrier motif,
+which the deterministic flat initialisation discovers
+($T_{\mathrm{pk}}=1.000$, Fig.~\ref{fig:6}) and random starts do not---peak
+placement is robust, peak perfection is initialisation-sensitive.
+Interestingly, scalar MSE is almost degenerate across all six runs
+($1.38$--$1.42\times10^{-2}$, tail-dominated), so the physically motivated
+peak criteria discriminate where MSE cannot---a warning for anyone selecting
+inverse designs by loss value alone. (ii) \emph{Pass-band} (flat-top window at
+0.21~eV): five of five seeds succeed (in-band mean $T\ge0.73$, out-of-band
+mean $\le0.09$), and every solution is a six-to-eleven-barrier superlattice
+(Fig.~\ref{fig:7}b)---the optimiser finds miniband engineering from only a
+functional specification. (iii) \emph{Stop-band} (a deep notch at 0.20~eV in a
+transmitting background): zero of five succeed, and diagnostically so: all
+seeds converge to roughly the same compromise (MSE spread $<0.3\%$; notch
+floor $T\approx0.76$; Fig.~\ref{fig:7}a), matching the high background while
+giving up the notch. This is the expected physics---with $U(x)\ge0$ in 1D
+coherent transport, deep transmission notches between high-transmission
+regions require interference pathways this design space does not
+include---and the optimiser's consistent convergence to one least-bad solution
+across seeds is itself a practical infeasibility diagnostic. Solutions are
+also demonstrably non-unique where targets are feasible: across the five
+resonance seeds the maximum pairwise relative difference in $U(x)$ is 0.59
+despite nearly identical spectra.
+\section{From Transmission Targets to Device-Technology Objectives}
+\label{sec:transition}
+Layer~I closes the analysis-to-design loop, but it closes it around a target
+that a physicist writes down: a curve $T^{\star}(E)$. The design variable is a
+free potential $U(x)$, which no fabrication process accepts as an input; the
+electrostatics are frozen, so the potential does not respond to the charge it
+confines; the device has exactly one state, so it cannot store anything; and
+the figure of merit is a mean-squared spectral mismatch, which---as the
+degeneracy in Table~\ref{tab:multiseed} shows---need not correlate with
+whether the device is useful. Each of these is a specific, addressable
+deficiency rather than a limitation of the formalism, and closing all four is
+what turns the stack from a demonstration into a design tool. This section
+states the four extensions and what each costs; Sec.~\ref{sec:layer2} carries
+them out on the synaptic-device problem motivated in Sec.~\ref{sec:rw-synapse}.
+Table~\ref{tab:correspondence} is the map between the layers.
+
+\emph{(a) Electrostatics: from a fixed potential to a fixed point.} A real
+device potential is not chosen; it is the solution of Poisson's equation
+driven by the charge that NEGF itself computes. Replacing $U(x)$ by
+$\phi^{*}(x)$, the converged solution of a Poisson--NEGF loop, changes the
+differentiation problem qualitatively: the observable is now defined at a
+fixed point, and naive back-propagation through the iteration is both memory
+hungry and, when the iteration is warm-started or line-searched,
+mathematically wrong. The remedy is the implicit function theorem (IFT): with
+residual $R(\phi,\theta)=0$ at $\phi^{*}$,
+\begin{equation}
+\frac{\dd G}{\dd\theta}
+= G_{\theta}-G_{\phi}\left(R_{\phi}\right)^{-1}R_{\theta},
+\label{eq:ift}
+\end{equation}
+one adjoint linear solve at the converged $\phi^{*}$, independent of how many
+iterations were needed to reach it. The cost is that the audit burden grows:
+the correctness of \eqref{eq:ift} depends on $R_{\phi}$ being evaluated on the
+same solution branch as the finite-difference reference it is checked
+against---a subtlety that turns out to matter (Sec.~\ref{sec:audit2}).
+
+\emph{(b) Programmability: from one device to a state family.} A synapse is
+not a device but a device with a knob. We introduce that knob physically, as a
+ferroelectric polarisation sheet charge that enters the Poisson equation as a
+boundary term and takes $K$ quasi-static values. The forward map becomes
+$\theta\mapsto\{G_1,\dots,G_K\}$, a family of $K$ coupled self-consistent
+solves sharing one design vector, and because the sheet charge enters the
+residual smoothly, the adjoint \eqref{eq:ift} applies per state without
+structural change; the total gradient is a sum over states.
+
+\emph{(c) Objective: from a spectrum to a specification.} With a state family
+in hand, the target can be written in the units the application uses. The AIMC
+literature of Sec.~\ref{sec:rw-synapse} has already quantified what a good
+synapse is---update linearity, potentiation/depression symmetry, dynamic
+range, state distinguishability against read noise---and those metrics are
+differentiable functions of $\{G_k\}$. The objective therefore stops being a
+curve someone chose and becomes a specification someone else published, which
+also makes the outcome directly comparable with experimental device reports.
+
+\emph{(d) Design variables: from grid values to stack parameters.} Finally,
+$U(x)$ on 81 sites is replaced by a short vector $\theta$ of quantities a
+process engineer can act on---barrier height and width, sheet-charge
+magnitude, spacer band offset, read bias---box-constrained and
+manufacturability-regularised, so that the optimiser's output reads as a stack
+specification rather than an arbitrary landscape.
+
+Two things do not change, and deliberately so. The verification ladder of
+Sec.~\ref{sec:layer1} is inherited unchanged: the same closed-form benchmarks,
+the same convergence discipline, the same principle that gradients are
+measured and not assumed. And the confirmation protocol is preserved in
+spirit: where Layer~I re-simulated its designs with an algorithmically
+independent classical solver, Layer~II re-simulates every champion at an
+independent, finer discretisation and then adds a second, stronger
+confirmation---an end-to-end analog-training experiment in which the designed
+staircase must actually train a neural network better than the un-designed one
+(Sec.~\ref{sec:mnist}).
+
+\begin{table}[!t]
+\caption{Correspondence between the two layers of the stack.}
+\label{tab:correspondence}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{0.24\columnwidth}p{0.31\columnwidth}p{0.35\columnwidth}@{}}
+\toprule
+Ingredient & Layer~I (coherent) & Layer~II (self-consistent)\\
+\midrule
+Design variable & Potential $U(x)$, 81 sites & Stack vector $\theta$:
+$U_B$, $W_b$, $P_r$, $U_s$, $V_{\mathrm{read}}$\\
+Electrostatics & Frozen & Poisson--NEGF fixed point\\
+Observable & Spectrum $T(E)$ & Staircase $\{G_k\}_{k=1}^{K}$\\
+Objective & Spectral MSE + smoothness & AIMC update metrics + manufacturability\\
+Derivative route & Reverse-mode AD & IFT adjoint + complex step\\
+Gradient audit & Central FD, rel.\ $L_2$ $10^{-8}$--$10^{-7}$ &
+Branch-consistent FD, rel.\ $9.7\times10^{-6}$\\
+Independent confirmation & Transfer matrix, Kwant, classical solver &
+Finer-grid re-simulation + MNIST training\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Layer II: Multi-State Self-Consistent Poisson--NEGF and Synaptic
+Inverse Design}\label{sec:layer2}
+
+\subsection{Multi-State Differentiable Forward Model}\label{sec:multistate}
+The starting point is the solver of Sec.~\ref{sec:layer1}, together with a
+self-consistent Poisson--NEGF fixed point differentiated by the implicit
+function theorem, with the adjoint audited against unrolled differentiation.
+All of that verification infrastructure is inherited unchanged.
+
+A ferroelectric-gated synaptic transistor is modelled as a 1D effective-mass
+channel whose gate stack contributes a polarisation sheet charge
+$\sigma_k=s_k P_r$ at the ferroelectric/interlayer interface, where
+$s_k\in\{-1,-1+\tfrac{2}{K-1},\dots,+1\}$ indexes $K$ quasi-static
+partial-polarisation configurations and $P_r$ is the remanent polarisation
+magnitude (a design parameter). Each state $k$ defines a Poisson problem
+\begin{equation}
+\frac{\dd}{\dd x}\!\left(\varepsilon(x)\frac{\dd V_k}{\dd x}\right)
+= -\Big(\rho_{\mathrm{NEGF}}(V_k)+\sigma_k\,\delta(x-x_{\mathrm{FE}})\Big),
+\label{eq:poisson}
+\end{equation}
+solved self-consistently with the NEGF charge $\rho_{\mathrm{NEGF}}$, and a
+low-bias conductance $G_k(\theta)$ evaluated from the Landauer integral at the
+read voltage. The design vector $\theta$ collects layer thicknesses, band
+offsets, doping levels, $P_r$, and read bias.
+
+The model is instantiated on a quasi-1D nanowire synapse: a 24~nm channel of
+effective cross-section $A=25$~nm$^2$, effective mass $m^{*}=0.30\,m_0$,
+$\varepsilon_r=10$, containing a 2.4~nm / 0.50~eV tunnel barrier whose left
+interface carries the switchable sheet charge with effective
+(depolarisation-screened) magnitude $\sigma_0=0.05$~$e$/nm$^2$; leads are
+pinned charge-neutral with $E_F=0.1$~eV at 300~K. Energies use a fixed
+1400-point grid with $\eta=0.2$~meV so that Richardson ratios isolate spatial
+error. The self-consistent loop uses Anderson ($m=4$) mixing to
+$\|\Delta\phi\|_\infty<10^{-9}$~V, converging in at most 62 iterations across
+all 16 states.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig08_multistate_forward.png}
+\caption{Validated multi-state forward model ($K=16$). (a) Self-consistent
+conduction-band profiles per polarisation state; (b) transmission per state
+(dotted line: $E_F$); (c) conductance staircase versus ideal linear target,
+on/off $=31.2$; (d) relative Richardson differences versus grid spacing with
+$O(a^{2})$ guide.}
+\label{fig:8}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Validation summary of the multi-state forward model.}
+\label{tab:verif2}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}p{0.58\columnwidth}p{0.34\columnwidth}@{}}
+\toprule
+Check & Result\\
+\midrule
+Monotonic staircase, $K=16$ & yes (strict)\\
+Barrier-peak modulation $s=-1\rightarrow+1$ & $0.630\rightarrow0.445$~eV\\
+On/off ratio $G_{16}/G_1$ (FTJ-like asymmetry) & 31.2\\
+Conductance range & 6.4~nS -- 0.199~$\mu$S\\
+Baseline staircase non-linearity $\NL$ & 0.28\\
+SCF convergence (Anderson $m=4$, $10^{-9}$~V) & $\le62$ iterations\\
+Richardson order $p$ (depressed / mid state) & 1.99 / 2.02\\
+Node-sampled vs.\ finite-volume barrier & $p=0.3$--0.7 vs.\ $\approx2$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:8}(a) shows the sixteen self-consistent band profiles: the
+polarisation sheet swings the barrier peak from 0.630~eV (fully depressed,
+$s=-1$) to 0.445~eV (fully potentiated, $s=+1$), a modulation of 0.184~eV, and
+visibly tilts the barrier interior---the electrostatic asymmetry that
+underlies tunnelling-electroresistance behaviour in ferroelectric
+junctions~\cite{sandu}. The corresponding transmissions in Fig.~\ref{fig:8}(b)
+shift coherently through the Fermi window. The resulting staircase in
+Fig.~\ref{fig:8}(c) is strictly monotonic in the state index, spanning
+$G_1=6.4$~nS to $G_{16}=0.199$~$\mu$S (on/off ratio 31.2), consistent in
+magnitude and trend with reported multi-state ferroelectric
+synapses~\cite{wang,song}. Crucially, the un-designed staircase is strongly
+\emph{superlinear}, with non-linearity $\NL=0.28$ against the ideal
+equal-step target (dashed line): the forward model thus quantifies, within our
+own verified stack, precisely the update non-ideality that
+Sec.~\ref{sec:rw-synapse} identified as the field's bottleneck---and that the
+campaigns of Sec.~\ref{sec:campaigns} exist to remove.
+
+Two verification findings mirror the discipline of the coherent layer, and
+both are reported as protocol requirements rather than incidental notes.
+First, sampling the step barrier at nodes destroys the convergence order
+($p=0.32$--$0.73$); imposing the finite-volume cell average at interface nodes
+restores clean second order ($p_{12},p_{23}=1.99,2.02$ at the depressed and
+mid states, Fig.~\ref{fig:8}(d))---a direct analogue of the
+boundary-imposition defect previously caught by the verification ladder of
+Sec.~\ref{sec:solver}. Second, at the fully potentiated state the Richardson
+triple is non-monotone: continuation in $\sigma$ confirms a unique
+self-consistent solution, so the irregularity is diagnosed as a sign change of
+the leading $O(a^{2})$ error coefficient (error cancellation), with
+grid-to-grid variation below $0.5\%$ for $a\le0.05$~nm.
+Table~\ref{tab:verif2} collects the validation metrics.
+
+\subsection{Adjoint Gradient Audit}\label{sec:audit2}
+The adjoint gradient $\partial G_k/\partial\theta$ for
+$\theta=\{U_B,P_r,V_{\mathrm{read}}\}$ is assembled in three verified
+channels. (i) The fixed-point sensitivity uses the IFT, \eqref{eq:ift}, with
+one adjoint linear solve at the converged $\phi^{*}$. (ii) Jacobians of the
+fixed-point map (through the NEGF density and Poisson solve) use complex-step
+differentiation in a retarded/advanced-partner formulation: $\Imag G^{R}$ and
+$|G^{R}_{1N}|^{2}$ are rewritten as combinations of two separately holomorphic
+quantities (retarded at $E+i\eta$, advanced partner at $E-i\eta$) that are
+real-valued for real inputs, restoring complex-step validity through otherwise
+non-holomorphic observables. (iii) The observable gradient
+$\partial G/\partial U_i$ uses the exact sensitivity identity
+$\partial T/\partial U_i=2\Gamma_L\Gamma_R\,\Real[\bar{G}_{1N}G_{1i}G_{iN}]$,
+with the off-diagonal Green's vectors obtained by tridiagonal solves (verified
+to $\sim10^{-15}$ against a dense inverse).
+
+\begin{table}[!t]
+\caption{Gradient audit: relative error of the IFT adjoint against
+branch-consistent central finite differences, per state and design parameter.
+Worst case $9.7\times10^{-6}$ against an acceptance of $10^{-5}$; FD
+warm-started from $\phi^{*}$ with $h=10^{-5}$.}
+\label{tab:grad2}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+State & $\partial G/\partial U_B$ & $\partial G/\partial P_r$ &
+$\partial G/\partial V_{\mathrm{read}}$\\
+\midrule
+Depressed ($s=-1$)    & $2.9\times10^{-7}$ & $2.8\times10^{-8}$ &
+$3.1\times10^{-6}$\\
+Mid ($s=+0.067$)      & $3.3\times10^{-7}$ & $3.1\times10^{-6}$ &
+$9.7\times10^{-6}$\\
+Potentiated ($s=+1$)  & $8.3\times10^{-8}$ & $1.0\times10^{-7}$ &
+$2.1\times10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The audit compares the assembled adjoint against branch-consistent central
+finite differences of the fully converged $G_k(\theta)$ map at the depressed,
+mid and potentiated states (Table~\ref{tab:grad2}). All nine state--parameter
+components agree within the $10^{-5}$ acceptance of the coherent-layer ladder,
+the worst being $9.7\times10^{-6}$; the potentiated state---the bistable,
+historically hardest case---is in fact the cleanest ($\sim10^{-7}$) once
+branch consistency is enforced, confirming that earlier large discrepancies
+were a property of the cold-started difference quotient, not of the adjoint.
+The two methodological findings behind that statement (branch consistency and
+cancellation conditioning) are reported as D2 and D3 in
+Sec.~\ref{sec:findings}.
+
+\subsection{Weight-Update Loss Functional}\label{sec:loss}
+Under a quasi-static pulse abstraction (each programming pulse advances the
+state index by one; switching kinetics deferred to future work), the update
+quality of $\{G_k\}$ is scored by
+\begin{equation}
+\mathcal{L}=\lambda_\ell\mathcal{L}_{\mathrm{lin}}
++\lambda_s\mathcal{L}_{\mathrm{sym}}
++\lambda_r\mathcal{L}_{\mathrm{range}}
++\lambda_d\mathcal{L}_{\mathrm{sep}}
++\lambda_m\mathcal{R}(\theta),
+\label{eq:loss}
+\end{equation}
+where $\mathcal{L}_{\mathrm{lin}}$ is the mean-square deviation of $\{G_k\}$
+from the ideal equal-step staircase, $\mathcal{L}_{\mathrm{sym}}$ penalises
+potentiation/depression mismatch $|G^{\uparrow}_k-G^{\downarrow}_k|$,
+$\mathcal{L}_{\mathrm{range}}$ enforces $G_{\max}/G_{\min}$ above a target via
+a soft hinge, $\mathcal{L}_{\mathrm{sep}}$ penalises adjacent-state overlap
+relative to the read-noise floor, and $\mathcal{R}$ is a manufacturability
+regulariser (thickness bounds, monolayer quantisation penalty, total-thickness
+budget). The non-linearity ($\NL$) and asymmetry metrics reported below are
+the standard definitions used by the device community~\cite{wang}, so that
+outcomes are directly comparable with experimental reports. In the
+quasi-static state model the potentiation and depression staircases coincide
+by construction, so $\mathcal{L}_{\mathrm{sym}}\equiv0$ and is omitted from the
+campaigns reported here.
+
+\subsection{Inverse-Design Campaigns and Independent Confirmation}
+\label{sec:campaigns}
+Campaigns run on a coarse design discretisation ($a=0.2$~nm, 200-point energy
+grid) with champions independently re-simulated at the audit resolution. The
+design vector is $\theta=\{U_B,W_b,P_r,U_s,V_{\mathrm{read}}\}$ (barrier
+height and width, sheet-charge magnitude, a 1-nm spacer band offset, and read
+bias), box-constrained by sigmoid reparameterisation; barrier-edge motion is
+differentiated exactly through a hand-coded dual of the finite-volume overlap.
+Optimiser gradients are obtained by complex-step differentiation of the entire
+warm-started self-consistent map---the channel audited in
+Sec.~\ref{sec:audit2}---and Adam is wrapped in convergence-aware backtracking:
+a step whose SCF fails is halved toward the last feasible point. Four
+campaigns are run: (A) $K=16$ (4-bit) free design from cold random starts;
+(B) $K=64$ (6-bit) design; (C) an ablation replacing the absolutely-anchored
+fit with a self-normalised linearity loss and dropping the separation and
+regularisation terms; and (D) a closed-loop identifiability check recovering a
+synthetic device from its own staircase. Two further methodological findings
+(D4, seed vs.\ solver tolerance; D5, branch-edge sensitivity) governed the
+protocol and are reported in Sec.~\ref{sec:findings}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig09_campaign_trajectories.png}
+\caption{Campaign trajectories. (a) 4-bit design (A) and ablation (C) losses;
+(b) identifiability (D) from two perturbed starts, with the truth-floor line.}
+\label{fig:9}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig10_designed_staircases.png}
+\caption{Designed staircases. (a) 4-bit: target, champion, and
+range-collapsed ablation; (b) 6-bit champion transfer (64 monotonic states).}
+\label{fig:10}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Inverse-design campaign summary.}
+\label{tab:campaigns}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}p{0.24\columnwidth}p{0.68\columnwidth}@{}}
+\toprule
+Campaign & Outcome\\
+\midrule
+A (4-bit) & Champion $\NL=0.155$, on/off 7.00, monotonic; 1/4 cold starts
+converge (opaque/open trapping classes)\\
+B (6-bit) & $\NL=0.154$, on/off 6.8, 64 monotonic states (warm transfer)\\
+C (ablation) & $\NL=0.056$ \emph{via} range collapse $7.0\rightarrow2.2$\\
+D (identifiability) & Staircase to truth floor; $P_r/U_B/W_b$ to
+0.5/3.5/3.3\%; $U_s,V_{\mathrm{read}}$ degenerate\\
+E (CMA-ES baseline) & Matched 6144-solve budget: 5/5 seeds succeed, best
+$\NL=0.135$ at on/off 7.05, median $\NL=0.151$; acceptance in 448 solves
+(median); best confirmed at audit resolution ($\NL=0.137$, 4.9\% deviation)\\
+Confirmation & Champion re-simulated at audit resolution: $\NL=0.1551$,
+on/off 6.99, max grid deviation 1.6\%; gradient spot-audit worst
+$1.5\times10^{-5}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Campaign A (4-bit)}
+From cold random starts, one of four seeds converges; the failures split into
+an \emph{opaque-trapped} class (barrier too thick: $G\rightarrow0$ and
+gradients vanish exponentially) and an \emph{open-trapped} class (barrier
+collapsed: near-ballistic $G\approx1.6\,e^{2}/h$ with a flat staircase),
+attaching physical mechanisms to the rugged-landscape behaviour already seen
+in the coherent layer. The converged trajectory (Fig.~\ref{fig:9}a) yields the
+champion $\theta^{\star}=\{U_B=0.502$~eV, $W_b=2.13$~nm,
+$P_r=0.032$~$e$/nm$^2$, $U_s=-60$~meV, $V_{\mathrm{read}}=+31$~meV$\}$: the
+optimiser shortens the barrier, softens the sheet charge, carves a shallow
+transmission-enhancing well behind the barrier, and raises the read window.
+Its staircase (Fig.~\ref{fig:10}a) achieves $\NL=0.155$ at on/off 7.00 against
+the ($8\times$, linear) target---a $1.8\times$ linearity improvement over the
+$\NL=0.28$ forward baseline of Sec.~\ref{sec:multistate} at comparable range,
+strictly monotonic, RMS target fit 7.3\%. A log-space fit variant, appropriate
+for observables exponential in the design parameters, removes the open-device
+plateau and descends monotonically in best-so-far but was not run to
+convergence; a full study is deferred.
+
+\subsubsection{Campaign B (6-bit)}
+Warm-started from the champion, the 64-state design converges within a dozen
+steps to $\NL=0.154$, on/off 6.8, all 64 states strictly monotonic
+(Fig.~\ref{fig:10}b): the 4-bit design transfers to 6-bit resolution
+essentially unchanged.
+
+\subsubsection{Campaign C (ablation)}
+With the self-normalised linearity loss and no separation or regularisation
+terms, the optimiser---started from the champion---``improves'' $\NL$ to 0.056
+by collapsing the dynamic range from 7.0 to 2.2 within 18 steps
+(Figs.~\ref{fig:9}a, \ref{fig:10}a): the trivial solution that the anchored
+loss exists to forbid.
+
+\subsubsection{Campaign D (identifiability)}
+With a branch-stable synthetic truth (finding D5), two perturbed starts
+recover the target staircase to within the regulariser floor
+(Fig.~\ref{fig:9}b). Parameter recovery exhibits classic sloppy-model
+structure: the dominant parameters return tightly ($P_r$ 0.5\%, $U_B$ 3.5\%,
+$W_b$ 3.3\%) while the weakly identifying pair $(U_s,V_{\mathrm{read}})$ sits
+on a near-degenerate compensating manifold (22\%, 13\%)---the staircase itself
+is matched to noise, i.e., feasible-but-non-unique.
+
+\subsubsection{Campaign E (gradient-free baseline)}
+To measure what the adjoint buys on this problem---rather than assert
+it---Campaign A is re-run with CMA-ES~\cite{cmaes} under a strict fairness
+contract: the identical objective, the identical sigmoid-reparameterised
+search space (so both optimisers face one landscape, one set of box
+constraints, and one $z$-space regulariser), the identical warm-along-the-chain
+forward physics on the identical design grid, the identical seed protocol,
+SCF failures penalised rather than backtracked, and the budget matched in
+\emph{state-solves}---one converged self-consistent solve for one
+polarisation state---to the converging adjoint seed's spend of
+$64~\text{steps}\times96=6144$ solves (the complex-step gradient costs
+$(P{+}1)$ staircases per Adam step). The result is reported candidly: on this
+five-parameter stack search, CMA-ES is the stronger optimiser. All five seeds
+succeed where one of four adjoint cold starts converged; the best design
+reaches $\NL=0.135$ at on/off 7.05 (adjoint champion: 0.155 at 7.00) with
+median $\NL=0.151$; and the acceptance criterion (monotonic,
+$\NL\le0.2$, on/off $\ge5$) is met after a median of 448 state-solves, 7\%
+of the budget. The adjoint's advantage on this problem class is therefore
+not the low-dimensional search itself but three things the comparison leaves
+intact: dimension scaling---in the coherent layer the design vector has 81
+components, where one reverse pass supplies every sensitivity
+(Sec.~\ref{sec:gradcheck}) while population-based search grows with
+dimension; the per-parameter sensitivities themselves, which drive the
+identifiability analysis of Campaign D and give first-order variability
+propagation at no additional cost; and the audit chain, since
+machine-checkable derivatives are what the verification ladder is built
+from. The practical recommendation for low-dimensional stack design is a
+hybrid: gradient-free global search, then adjoint refinement and sensitivity
+analysis. Re-simulated at the audit resolution of Sec.~\ref{sec:multistate}
+($a=0.1$~nm, 1400-point grid), the CMA-ES best confirms at $\NL=0.137$,
+on/off 7.13, strictly monotonic---a distinct device meeting the target to
+within confirmation tolerance, and thus a further instance of the
+solution non-uniqueness identified in Campaign D. Its larger design-to-audit
+deviation (4.9\% vs.\ the adjoint champion's 1.6\%) is consistent with a
+design found without the adjoint's smoothness prior: absent
+$\lambda\|\nabla U\|^2$ regularisation, the gradient-free optimum is
+marginally more grid-sensitive, a further small argument for the hybrid
+recommendation. The adjoint champion is retained as the paper's reference
+design because the 6-bit transfer, independent confirmation and analog
+training of Secs.~\ref{sec:campaigns}--\ref{sec:mnist} are all built on it.
+
+\subsubsection{Independent confirmation}
+The champion was re-simulated with the independent forward configuration of
+Sec.~\ref{sec:multistate} ($a=0.1$~nm, 1400-point energy grid): $\NL=0.1551$,
+on/off 6.99, strictly monotonic, with at most 1.6\% per-state deviation from
+the design-grid staircase---the design is physics, not a discretisation
+artefact. A gradient spot-audit at the champion point (complex-step vs.\
+branch-consistent central FD, all five parameters) agrees to a worst-case
+relative error of $1.5\times10^{-5}$. Table~\ref{tab:campaigns} summarises all
+campaigns.
+
+\subsection{Analog Training Evaluation}\label{sec:mnist}
+The designed staircase is evaluated under a pulsed stochastic-SGD tile model
+matching the analog-training scheme of AIHWKit~\cite{aihwkit}
+(Gokmen--Vlasov update): each weight is a differential pair of $K$-state
+devices whose staircase $\{G_k\}$ sets the state-dependent update step, with
+stochastic pulse trains (Bernoulli rounding, pulse budget 3), 30\%
+cycle-to-cycle step noise, 10\% device-to-device staircase scale variation,
+and saturation refresh. Only update non-idealities are modelled---the channel
+Rasch \emph{et al.} identify as dominant for analog training~\cite{rasch}---with
+the forward/backward matrix--vector products kept ideal and stated as such.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig11_mnist.png}
+\caption{Analog MNIST training (mean $\pm$ std over five seeds) under the
+pulsed-SGD update model: FP32, idealised 16-state, inverse-designed champion,
+and un-designed baseline.}
+\label{fig:11}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Final MNIST test accuracy (5 seeds, 5 epochs).}
+\label{tab:mnist}
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Configuration & Accuracy (\%) & Gap to FP32\\
+\midrule
+FP32 reference & $93.99\pm0.06$ & ---\\
+Idealised 16-state & $90.66\pm0.77$ & 3.33\\
+\textbf{Inverse-designed (champion)} & $\mathbf{90.25\pm0.61}$ & 3.74\\
+Un-designed baseline & $88.31\pm1.36$ & 5.68\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:11} and Table~\ref{tab:mnist} present the four-way MNIST
+comparison (784--100--10 MLP, five seeds): floating-point SGD, an idealised
+equal-step 16-state synapse of matched range, the inverse-designed champion,
+and the un-designed forward staircase of Sec.~\ref{sec:multistate}
+($\NL=0.28$). The champion attains $90.25\pm0.61\%$ versus $88.31\pm1.36\%$
+for the un-designed device and $90.66\pm0.77\%$ for the idealised synapse: the
+inverse design recovers $+1.94$ accuracy points, closing 83\% of the
+un-designed-to-ideal gap, and also reduces seed-to-seed variance (the
+baseline's compressed low-state steps train erratically). The end-to-end claim
+of the paper is thereby closed: a quantum-transport-level design choice, made
+by adjoint gradients, is measurable as neural-network training accuracy.
+
+\subsubsection{Toolkit-native cross-check}
+The comparison was repeated natively in AIHWKit~1.1.0, with the champion and
+baseline staircases imported as \texttt{PiecewiseStepDevice} profiles and the
+update semantics matched to the model above (pulse budget 3, bound-length
+management off, $\eta=0.05$, five epochs, the same 20\,k training subset,
+three seeds). Devices use the single-device equivalent of the differential-pair
+mapping---weight range $\pm0.6$, mean pulse granularity
+$w_{\max}\overline{\Delta G}/G_\mathrm{sc}=0.04$, and the staircase-derived
+state-dependent step profile. A single device cannot reproduce the pair's
+joint-state dependence exactly; range, mean granularity and profile shape are
+preserved, and the toolkit additionally models DAC/ADC quantisation, output
+noise and bound clipping while omitting the saturation refresh.
+
+The toolkit reproduces the ordering exactly---FP32 $93.86\pm0.23\%$, idealised
+$88.39\pm2.09\%$, champion $75.40\pm0.73\%$, un-designed baseline
+$69.09\pm0.73\%$---with the FP32 references of the two implementations agreeing
+to 0.13 points, confirming a matched protocol. Absolute analog accuracies are
+lower under the fuller non-ideality stack, and the champion's margin over the
+un-designed device \emph{widens} from $+1.94$ to $+6.32$ points; one of three
+baseline seeds diverged, the baseline staircase having the most non-uniform
+steps ($\max\Delta G/\overline{\Delta G}=1.63$) and hence the worst-case local
+granularity. Update granularity is therefore stability-critical and not merely
+accuracy-relevant: mapping the sixteen states single-ended onto $\pm1$ (pulse
+step $0.133$) diverges in nine of nine analog runs at this learning rate, as
+does the toolkit-default pulse budget of 31, whereas the three-pulse
+truncation of our model is unconditionally stable by construction.\footnote{The
+AIHWKit 1.1.0 PyPI wheel declares \texttt{torch>=2.9.1} but requires symbols
+introduced in PyTorch~2.10 and silently misreads tensor metadata under
+PyTorch~$\ge$2.13, so its usable window is PyTorch 2.10--2.12; the results
+above use the pin \texttt{torch==2.12.0}. No Windows wheels are published for
+this release. We report the packaging contradiction upstream.}
+\subsection{Elastic Dephasing Robustness}\label{sec:dephasing}
+The staircases above are computed in the coherent limit, so a natural objection
+is that the designed linearity might rest on an interference feature that
+scattering would erase. We test this with the B\"uttiker-probe construction: a
+fictitious voltage probe of retarded self-energy $-i\gamma/2$ is attached to
+every interior site, and each probe carries zero net current, randomising phase
+and momentum elastically without energy relaxation. In linear response the
+effective two-terminal conductance follows from the thermally averaged
+multi-terminal transmission matrix with the probe block eliminated under the
+zero-current condition. The self-consistent potential of each state is frozen
+at its coherent solution, so the sweep isolates the transport effect of
+dephasing at identical electrostatics and the $\gamma=0$ column reproduces the
+coherent staircases of Sec.~\ref{sec:multistate} and
+Sec.~\ref{sec:campaigns} exactly; both devices run on the same
+$a=0.05$~nm lattice, so a given $\gamma$ is the same scattering rate per unit
+length for each. The probe machinery is unit-tested against dense inversion
+($\sim\!10^{-14}$ relative) and respects the single-mode ballistic bound
+$G_{\mathrm{eff}}\le 2e^2/h$ at every $\gamma$; five such gates run ahead of
+the campaign.
+
+The ladder spans $\gamma = 10^{-4}$ to $5\times10^{-2}$~eV, i.e.\ phase
+coherence lengths $\ell_\phi = a\,\Gamma_L(E_F)/\gamma$ from $\sim$2~$\mu$m
+down through $22.5$~nm---the device length---at $\gamma=10^{-2}$~eV to
+$4.5$~nm, the barrier scale, at $\gamma=5\times10^{-2} \approx 2k_BT$.
+Figure~\ref{fig:12} shows the outcome. Both staircases remain strictly
+monotonic at every dephasing strength, and the champion's linearity advantage
+persists across the whole ladder: the ratio
+$\mathrm{NL}_{\mathrm{base}}/\mathrm{NL}_{\mathrm{champ}}$ drifts only from
+$1.81$ in the coherent limit to $1.71$ at $2k_BT$, where
+$\mathrm{NL} = 0.213$ against $0.124$. Dephasing smooths residual resonant
+structure, so both devices become mildly \emph{more} linear, while dynamic
+range degrades as incoherent transport lifts the off-state floor. There the
+designed device is again the more robust, retaining $56\%$ of its on/off ratio
+at $2k_BT$ against $27\%$ for the un-designed baseline, its thinner and lower
+barrier being less tunnelling-dominated. The inverse design shapes the barrier
+profile rather than exploiting a sharp interference feature, and its advantage
+is a property of that profile rather than of phase coherence.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig12_dephasing.png}
+\caption{Elastic dephasing robustness under site-resolved B\"uttiker probes
+(frozen coherent potentials, linear response at 300~K). (a)~Staircase
+nonlinearity and (b)~on/off ratio versus dephasing strength $\gamma$ for the
+inverse-designed champion and the un-designed baseline; dashed lines mark the
+coherent values, the dotted line marks $k_BT$. The champion's linearity
+advantage ($1.71$--$1.81\times$) and the monotonicity of both staircases
+persist to $\gamma = 2k_BT$, where $\ell_\phi \approx 4.5$~nm is comparable to
+the barrier width.}
+\label{fig:12}
+\end{figure}
+
+\section{Cross-Cutting Methodological Findings}\label{sec:findings}
+Building both layers under the same verification discipline surfaced a set of
+failure modes that are invisible in a forward-only workflow and that, in our
+experience, are the practical obstacles to differentiable device simulation.
+They are collected here because each is reusable: none is specific to NEGF,
+and all six would be encountered by anyone differentiating a self-consistent
+device solver. Table~\ref{tab:findings} summarises symptom and remedy.
+
+\emph{D1: at near-stationary points, distrust the finite difference, not the
+adjoint.} At a unit-transmission resonance summit the gradient is small and
+the difference quotient is dominated by subtractive cancellation; the apparent
+autodiff error grows as $1/\varepsilon$ (measured ratio 9.5 against the
+predicted 10) and vanishes when the step is enlarged to where truncation and
+round-off balance (Sec.~\ref{sec:gradcheck}). A gradient check that fails only
+at an extremum is evidence about the checker.
+
+\emph{D2: branch consistency at bistable fixed points.} At the fully
+potentiated state the self-consistent fixed point is bistable, and cold-started
+finite differences hop between branches---$G(U_B)$ exhibits a V-shaped kink at
+the design point---rendering the difference quotient meaningless (apparent
+``errors'' of order unity). Warm-starting both perturbed solves from
+$\phi^{*}$ keeps the difference on one branch and restores agreement to
+$10^{-7}$ (Sec.~\ref{sec:audit2}). This is the differentiation-side analogue
+of the bias-continuation requirement identified in the convergence study.
+
+\emph{D3: cancellation conditioning of the complex step.} The derivative
+$\dd G/\dd V_{\mathrm{read}}$ suffers an $\approx86\times$ cancellation between
+its explicit (Fermi-window) and implicit (self-consistent) parts, so the
+complex-step size must sit well above the retarded/advanced pairing's
+$\sim10^{-18}$ round-off floor: $\varepsilon=10^{-10}$ leaves a
+$1.5\times10^{-4}$ residual on the total, while $\varepsilon=10^{-7}$ recovers
+$7.5\times10^{-8}$. The usual advice that complex-step accuracy improves
+monotonically as the step shrinks does not survive contact with a
+cancellation-conditioned observable.
+
+\emph{D4: seed size versus solver tolerance.} Complex-step differentiation
+through an iterated fixed point requires the seed to sit far above the SCF
+tolerance, because the derivative lives in the imaginary channel while the
+convergence criterion is absolute: with $\varepsilon=10^{-7}$ the
+champion-point gradients carried percent-level error (2.3\% worst), whereas
+$\varepsilon=10^{-4}$ restores $1.5\times10^{-5}$ agreement with
+branch-consistent FD. Campaign gradients therefore carried $\lesssim2\%$
+direction error, harmless to Adam; all champion selection used exact objective
+values.
+
+\emph{D5: branch-edge sensitivity.} Near the polarisation switching edge the
+state-chain map is bistable at the ulp level---two arithmetically equivalent
+evaluations differing only in scalar dtype produced macroscopically different
+staircases---so closed-loop identifiability is well-posed only away from the
+switching edge, or per branch.
+
+\emph{D6: boundary imposition governs the observed order.} Sampling a step
+barrier at grid nodes silently degrades convergence to $p=0.3$--$0.7$;
+imposing the finite-volume cell average at interface nodes restores
+$p\approx2$ (Sec.~\ref{sec:multistate}). A convergence study is therefore also
+a test of how discontinuities are imposed, not only of the discretisation
+order claimed on paper.
+
+\emph{D7: scalar loss is not a selection criterion.} Across the six resonance
+runs of Sec.~\ref{sec:inverse1} the objective is almost degenerate
+($1.38$--$1.42\times10^{-2}$) while the devices differ qualitatively in peak
+height, and in Campaign~C the loss \emph{improves} while the device becomes
+useless. Designs of this type must be selected by physically motivated
+criteria, reported with seed statistics rather than one best run, and---where
+an unanchored objective admits a trivial solution---defended by an ablation
+that exhibits it.
+
+\begin{table}[!t]
+\caption{Reusable failure modes of differentiable device simulation observed
+across both layers.}
+\label{tab:findings}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.06\columnwidth}p{0.40\columnwidth}p{0.46\columnwidth}@{}}
+\toprule
+& Symptom & Remedy\\
+\midrule
+D1 & Gradient check fails only at an extremum & Enlarge FD step to the
+truncation/round-off balance; suspect the reference\\
+D2 & Order-unity FD ``error'' at a bistable state & Warm-start both perturbed
+solves from $\phi^{*}$\\
+D3 & Complex step worsens as $\varepsilon$ shrinks & Size $\varepsilon$ above
+the cancellation floor of the observable\\
+D4 & Percent-level gradient error at converged points & Keep the seed well
+above the SCF tolerance\\
+D5 & Irreproducible staircase across equivalent runs & Restrict
+identifiability studies away from switching edges\\
+D6 & Observed order $p<1$ on a second-order scheme & Impose discontinuities
+by finite-volume cell average\\
+D7 & Better loss, worse device & Anchored objective, physical criteria, seed
+statistics, ablation\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Limitations}\label{sec:discussion}
+The results show two complete design loops---validated solver, verified
+gradients, honest surrogate, independently confirmed design in the coherent
+layer; validated multi-state forward model, audited adjoint, independently
+re-simulated champions and a measured system-level accuracy delta in the
+self-consistent layer---on hardware no larger than a laptop. The limitations
+are stated explicitly.
+
+\emph{Physics.} Both layers are one-dimensional and effective-mass, and the
+transport is coherent except for the elastic-dephasing study of
+Sec.~\ref{sec:dephasing}, which shows the design advantage to survive
+phase-breaking to $\gamma \approx 2k_BT$; phonon and other \emph{inelastic}
+scattering channels, which additionally relax energy, remain absent, as does
+quasi-1D multi-band structure. In the coherent layer, electrostatic self-consistency is
+by construction absent; the self-consistent layer supplies it, but only in 1D
+with a quasi-static polarisation abstraction that ignores switching kinetics
+(nucleation-limited switching, wake-up); coupling the adjoint to a kinetic
+phase-field or nucleation-limited-switching model is future work, informed
+by~\cite{mori}. The effective-mass 1D treatment also omits the grain-statistics
+variability identified as a major linearity-spread mechanism~\cite{liusu}; the
+adjoint's per-parameter sensitivities provide a natural, cheap first-order
+variability propagation, but a full stochastic treatment is deferred.
+
+\emph{Optimisation.} Inverse problems of this type are non-unique and the
+landscape is rugged. In the coherent layer the optimiser returns one member of
+a family of solutions per initialisation (pairwise $\|\Delta U\|$ up to 0.59
+at nearly identical spectra) and reaches the target resonance energy from
+every random start while attaining the unit-transmission peak only from the
+structured flat initialisation. In the self-consistent layer only one of four
+cold starts converges, with two physically interpretable failure classes
+(opaque-trapped and open-trapped) rather than numerical accidents; a
+matched-budget CMA-ES baseline (Campaign E) is in fact the stronger
+optimiser on that five-parameter search, locating the adjoint's value in
+dimension scaling, sensitivity information, and auditability rather than in
+low-dimensional search efficiency. Target
+feasibility is likewise not guaranteed---the stop-band study shows what
+infeasibility looks like when it is diagnosed rather than hidden. Designs of
+this type should therefore always be reported with seed statistics, and
+parameter recovery per parameter rather than as a single fit quality, since
+Campaign~D recovers the dominant parameters tightly while
+$(U_s,V_{\mathrm{read}})$ remain on a compensating manifold.
+
+\emph{Verification.} Finite-difference checking alone cannot certify gradients
+at transmission extrema, where the reference itself becomes roundoff-limited
+(D1), nor across bistable branches without warm-starting (D2). The acceptance
+thresholds used here ($<10^{-6}$ relative in the coherent layer, $10^{-5}$ in
+the self-consistent layer) are those of the reference instrument, not of the
+adjoint.
+
+\emph{Surrogates.} The FNO surrogate drifts outside its training family:
+aggregate relative $L_2$ rises from 3.7\% in-family to 11.8--14.6\% on the
+tall and 4-bump OOD splits, with worst-case behaviour concentrated on
+near-opaque devices. It is offered as an honest baseline for the released
+benchmark, not as a component of the verified design loop; no design reported
+here was graded by a learned model.
+
+\emph{Scope of the system-level claim.} The pulsed-SGD MNIST evaluation models
+update non-idealities only, with matrix--vector products kept ideal; it is a
+controlled comparison between staircases, not a projection of end-application
+accuracy. The toolkit-native cross-check of Sec.~\ref{sec:mnist} additionally
+exercises DAC/ADC quantisation, output noise and bound clipping, and
+reproduces the same ordering with a wider champion-over-baseline margin, so
+the comparative conclusion is not an artefact of the restricted
+non-ideality set; neither study, however, is a projection of end-application
+accuracy. Finally, all results are simulation-only: the design outputs are
+stated as fabrication-ready stack specifications to invite experimental
+collaboration.
+
+Extensions to quasi-1D multi-band transport, 2D electrostatics and
+scattering-inclusive transport follow the same code path, and the verification
+ladder of Sec.~\ref{sec:findings} is the intended template for adding them.
+
+\section{Conclusion}
+We have introduced a benchmark-validated, differentiable, effective-mass NEGF
+stack and shown that it closes the loop from analysis to design twice: once
+against a physicist's target and once against an engineer's.
+
+At the coherent layer, the solver is validated against two closed-form
+benchmarks with second-order convergence and cross-checked by two
+algorithmically independent methods; its gradients are machine-verified across
+device families, including a near-resonance analysis that separates
+finite-difference noise from autodiff error; its surrogate benchmark ships
+with designated out-of-family splits on which an FNO outperforms a
+parameter-matched MLP while degrading honestly; and its verification-loop
+inverse-design protocol---every result graded by the independent classical
+solver---rediscovers the double-barrier resonant-tunnelling structure from a
+resonance target, invents superlattice minibands from a pass-band target
+across all seeds, and cleanly diagnoses an infeasible stop-band target through
+consistent cross-seed convergence.
+
+At the self-consistent layer, we posed synaptic weight-update quality as a
+differentiable objective over device design parameters and solved it by
+adjoint gradients through a verified Poisson--NEGF model with switchable
+polarisation states. The multi-state forward model reproduces
+ferroelectric-tunnel-junction phenomenology with second-order self-consistent
+convergence and exposes a baseline update non-linearity of $\NL=0.28$;
+gradients through that fixed point are audited to $9.7\times10^{-6}$; inverse
+design reduces the non-linearity to $\NL=0.155$ at on/off 7.00 and transfers
+unchanged to 64 states; an ablation shows that the anchored loss is what
+prevents dynamic-range collapse, and an identifiability study separates the
+well- from the weakly-determined design directions. Re-simulated independently
+at finer discretisation and trained under a pulsed analog-SGD model, the
+designed device recovers $+1.94$ MNIST accuracy points over the un-designed
+baseline, closing 83\% of the gap to an idealised synapse.
+
+The approach converts the AIMC community's update-linearity specifications
+from evaluation metrics into design forces, and, more generally, offers a
+template in which each link of a differentiable design chain carries evidence
+that a reviewer can re-run.
+
+\section*{Reproducibility}
+The complete stack---classical and differentiable solvers, verification
+scripts, the potential--transmission dataset with its out-of-family splits,
+the multi-state Poisson--NEGF forward model, the gradient audits, the campaign
+drivers with archived campaign data, the analog-training evaluation, and
+scripts regenerating every figure and table in this paper---is openly
+available at
+\begin{center}
+\url{https://github.com/QuaNaD-Lab-PESU/diff-negf-journal}
+\end{center}
+which aggregates the two component repositories,
+\url{https://github.com/QuaNaD-Lab-PESU/diff-negf} (Zenodo DOI
+10.5281/zenodo.21510020) and
+\url{https://github.com/QuaNaD-Lab-PESU/diff-negf-synaptic}, as pinned
+submodules together with the journal-level verification driver. A single entry
+point (\texttt{make verify}) asserts every headline number reported in this
+paper against the archived data and regenerates all figures; full
+per-component re-runs are provided. The toolkit-native cross-check of
+Sec.~\ref{sec:mnist} requires the pin \texttt{aihwkit==1.1.0} with
+\texttt{torch==2.12.0} and \texttt{torchvision==0.27.0}: the published
+\texttt{aihwkit}~1.1.0 wheels are Linux/macOS only and, despite declaring
+\texttt{torch>=2.9.1}, load only against PyTorch 2.10--2.12. A hosted notebook
+reproduces that check on a clean environment, and the repository ships the
+dependency manifest for the remaining verifiers. An archived, versioned release with a
+citable DOI accompanies the camera-ready version:
+[DOI: pending v1.0.0 / Zenodo].
+
+\section*{Acknowledgements}
+The author acknowledges the QuaNaD Lab, Department of Electronics and
+Communication Engineering, PES University -- Electronic City Campus,
+Bengaluru.
+
+\begin{thebibliography}{99}
+
+\bibitem{datta}
+S.~Datta, \emph{Quantum Transport: Atom to Transistor}. Cambridge, U.K.:
+Cambridge Univ. Press, 2005.
+
+\bibitem{schul}
+L.~Schul, S.~Mason, S.~Eun, G.~H.~Ahn, and J.~Vu\v{c}kovi\'{c}, ``Inverse
+design for scalable photonic systems,'' \emph{Nat. Rev. Mater.}, 2026, doi:
+10.1038/s41578-026-00915-5.
+
+\bibitem{melati}
+D.~Melati, D.-X.~Xu, Y.~Grinberg, and M.~Al-Digeil, ``Inverse design of
+photonic integrated devices: Optimization and machine learning,'' \emph{APL
+Photon.}, vol.~10, no.~10, art. 101101, 2025, doi: 10.1063/5.0283179.
+
+\bibitem{adnegf}
+Z.~Zhouyin, X.~Chen, P.~Zhang, J.~Wang, and L.~Wang, ``Automatic
+differentiable nonequilibrium Green's function formalism: An end-to-end
+differentiable quantum transport simulator,'' \emph{Phys. Rev. B}, vol.~108,
+art. 195143, 2023.
+
+\bibitem{deeptb}
+J.~Zou, Z.~Zhouyin, D.~Lin, Y.~Huang, L.~Zhang, S.~Hou, and Q.~Gu, ``Deep
+learning accelerated quantum transport simulations in nanoelectronics: From
+break junctions to field-effect transistors,'' \emph{npj Comput. Mater.},
+vol.~11, art.~375, 2025, doi: 10.1038/s41524-025-01853-6.
+
+\bibitem{deeptb2d}
+J.~Zou, Z.~Zhouyin, Q.~Gu, and S.~K.~Pandey, ``Deep learning-based quantum
+transport simulations in two-dimensional materials,'' arXiv:2512.11291, Dec.
+2025.
+
+\bibitem{jang}
+W.~Jang, S.~Myung, J.~M.~Choe, Y.-G.~Kim, and D.~S.~Kim, ``TCAD device
+simulation with graph neural network,'' \emph{IEEE Electron Device Lett.},
+vol.~44, no.~8, pp.~1368--1371, Aug. 2023.
+
+\bibitem{fan}
+G.~Fan, T.~Ma, X.~Sun, L.~Shao, and K.~L.~Low, ``Graph attention
+network-based unified TCAD modeling enabling fast design technology
+co-optimization through transfer learning,'' \emph{IEEE Trans. Electron
+Devices}, vol.~72, no.~1, Jan. 2025.
+
+\bibitem{cai}
+Z.~Cai, A.~Huang, Y.~Xiong, D.~Mu, X.~Miao, and X.~Wang, ``Multi-order
+differential neural network for TCAD simulation of the semiconductor
+devices,'' in \emph{Proc. 61st ACM/IEEE Design Autom. Conf. (DAC)}, 2024,
+pp.~1--6, doi: 10.1145/3649329.3656215.
+
+\bibitem{pipi}
+A.~Pipi, N.~Gopinath, V.~Duruisseaux, M.~Marmarelis, T.~Patti, B.~Khailany,
+P.~Narang, and A.~Anandkumar, ``Inverse design with Fourier neural operators
+for quantum system control,'' in \emph{Mach. Learn. Phys. Sci. Workshop,
+NeurIPS}, 2025.
+
+\bibitem{duruisseaux}
+V.~Duruisseaux, R.~M.~Gray, S.~Jiang, S.~Zhou, R.~J.~George,
+K.~Azizzadenesheli, A.~Marandi, and A.~Anandkumar, ``Fourier neural operators
+for fast simulation and inverse design of second-harmonic generation in TFLN
+waveguide,'' in \emph{Mach. Learn. Phys. Sci. Workshop, NeurIPS}, 2025.
+
+\bibitem{aihwkit}
+M.~Le~Gallo \emph{et al.}, ``Using the IBM analog in-memory hardware
+acceleration kit for neural network training and inference,'' \emph{APL Mach.
+Learn.}, vol.~1, no.~4, p.~041102, 2023.
+
+\bibitem{rasch}
+M.~J.~Rasch \emph{et al.}, ``Fast and robust analog in-memory deep neural
+network training,'' \emph{Nat. Commun.}, vol.~15, art.~7133, 2024.
+
+\bibitem{wang}
+Z.~Wang \emph{et al.}, ``Van der Waals ferroelectric transistors: The
+all-round artificial synapses for high-precision neuromorphic computing,''
+\emph{Chip}, vol.~2, no.~2, art. 100044, 2023.
+
+\bibitem{wu}
+A.~Wu \emph{et al.}, ``Methods for setting device specifications for analog
+in-memory computing inference,'' \emph{Adv. Intell. Syst.}, early access,
+2026.
+
+\bibitem{kang}
+H.~Kang \emph{et al.}, ``Selective update for hardware-friendly on-chip
+training in distributed analog in-memory computing systems,'' \emph{Adv.
+Intell. Syst.}, early access, 2026.
+
+\bibitem{aabrar}
+K.~A.~Aabrar \emph{et al.}, ``BEOL-compatible superlattice FEFET analog
+synapse with improved linearity and symmetry of weight update,'' \emph{IEEE
+Trans. Electron Devices}, vol.~69, no.~4, pp.~2094--2100, 2022.
+
+\bibitem{song}
+C.-M.~Song \emph{et al.}, ``Ferroelectric 2D SnS$_2$ analog synaptic FET,''
+\emph{Adv. Sci.}, vol.~11, art. 2308588, 2024.
+
+\bibitem{kwant}
+C.~W.~Groth, M.~Wimmer, A.~R.~Akhmerov, and X.~Waintal, ``Kwant: A software
+package for quantum transport,'' \emph{New J. Phys.}, vol.~16, art. 063065,
+2014.
+
+\bibitem{mamun}
+K.~M.~Mamun, N.~Pala, and M.~S.~A.~Shawkat, ``A comprehensive review of
+machine learning approaches for semiconductor device modeling and
+simulation,'' \emph{IEEE Access}, vol.~13, 2025, doi:
+10.1109/ACCESS.2025.3605856.
+
+\bibitem{fno}
+Z.~Li, N.~Kovachki, K.~Azizzadenesheli, B.~Liu, K.~Bhattacharya, A.~Stuart,
+and A.~Anandkumar, ``Fourier neural operator for parametric partial
+differential equations,'' in \emph{Proc. Int. Conf. Learn. Represent.
+(ICLR)}, 2021.
+
+\bibitem{neuralop}
+K.~Azizzadenesheli, N.~Kovachki, Z.~Li, M.~Liu-Schiaffini, J.~Kossaifi, and
+A.~Anandkumar, ``Neural operators for accelerating scientific simulations and
+design,'' \emph{Nat. Rev. Phys.}, vol.~6, 2024.
+
+\bibitem{patel}
+Y.~Patel, U.~Subedi, and A.~Tewari, ``Operator learning for Schr\"odinger
+equation: Unitarity, error bounds, and time generalization,''
+arXiv:2505.18288, May 2025.
+
+\bibitem{fernandez}
+J.~G.~Fernandez, G.~Etesse, N.~Seoane, E.~Comesa\~{n}a, K.~Hirakawa,
+A.~Garcia-Loureiro, and M.~Bescond, ``A novel machine learning workflow to
+optimize cooling devices grounded in solid-state physics,'' \emph{Sci. Rep.},
+vol.~14, art.~28545, 2024, doi: 10.1038/s41598-024-80212-9.
+
+\bibitem{seong}
+T.~Seong \emph{et al.}, ``Recent progress and opportunities in oxide
+semiconductor devices for in-memory and neuromorphic computing,'' \emph{Adv.
+Electron. Mater.}, art. 2500521, 2026.
+
+\bibitem{liusu}
+Y.-S.~Liu and P.~Su, ``Linearity analysis of FeFET synaptic devices
+considering random phase distributions,'' in \emph{Proc. IEEE Electron
+Devices Technol. Manuf. Conf. (EDTM)}, 2023.
+
+\bibitem{driffusion}
+M.~Buendia, ``Driffusion: A differentiable 2D drift-diffusion TCAD simulator
+with exact gradients via implicit differentiation,'' online: driffusion.com,
+2026.
+
+\bibitem{islam}
+A.~N.~M.~N.~Islam, K.~H.~Kwok, and C.~Cismaru, ``Inverse design and
+optimization of heterojunction bipolar transistor epitaxy using active
+learning,'' \emph{J. Comput. Electron.}, vol.~25, no.~2, art.~58, 2026.
+
+\bibitem{das}
+S.~Das \emph{et al.}, ``Inverse design of AlGaN/GaN HEMT RF device with
+source-connected field plate,'' \emph{Adv. Theory Simul.}, art. 2401207,
+2025.
+
+\bibitem{dong}
+J.~Dong \emph{et al.}, ``Speed up quantum transport device simulation on
+ferroelectric tunnel junction with machine learning methods,'' \emph{IEEE
+Trans. Electron Devices}, 2020.
+
+\bibitem{sandu}
+T.~Sandu, C.~Tibeica, R.~Plugaru, O.~Nedelcu, and N.~Plugaru, ``Insights into
+electron transport in a ferroelectric tunnel junction,''
+\emph{Nanomaterials}, vol.~12, art.~1682, 2022.
+
+\bibitem{maji}
+R.~Maji \emph{et al.}, ``A computational study of AlScN-based ferroelectric
+tunnel junction,'' \emph{Solid-State Electron.}, 2024.
+
+\bibitem{mori}
+T.~Mori \emph{et al.}, ``Ferroelectric nanopillar field-effect transistors:
+Quantum transport simulations based on a three-dimensional phase field,''
+\emph{IEEE Trans. Electron Devices}, 2023.
+
+\bibitem{marzban}
+S.~Marzban \emph{et al.}, ``Inverse design in nanophotonics via
+representation learning,'' \emph{Adv. Opt. Mater.}, art. 2502062, 2026.
+
+\bibitem{cmaes}
+N.~Hansen and A.~Ostermeier, ``Completely derandomized self-adaptation in
+evolution strategies,'' \emph{Evol. Comput.}, vol.~9, no.~2, pp.~159--195,
+2001.
+
+\bibitem{maps}
+P.~Gu \emph{et al.}, ``MAPS: Multi-fidelity AI-augmented photonic simulation
+and inverse design infrastructure,'' arXiv:2503.01046, 2025.
+
+\end{thebibliography}
+
+%% Author biography removed: CPC does not print author biographies
+%% (the IEEE version retains it). Retained here as a comment in case
+%% the target venue changes.
+%% % ---------------------------------------------------------------------------
+%% % Author biography: please verify/expand before submission.
+%% % ---------------------------------------------------------------------------
+%% \begin{IEEEbiographynophoto}{Shreyus Goutham Kumar}
+%% (Member, IEEE) received the Ph.D. degree in electronics and communication
+%% engineering from Visvesvaraya Technological University, Belagavi, India, in
+%% 2025, with a dissertation on the modelling and simulation of perovskite solar
+%% cells. From 2006 to 2008, he was a Research Assistant with the Ion Beam
+%% Centre, University of Surrey, Guildford, U.K. He is
+%% currently an Associate Professor with the Department of Electronics and
+%% Communication Engineering, PES University -- Electronic City Campus,
+%% Bengaluru, India, where he leads the Quantum and Nano Devices (QuaNaD)
+%% Laboratory. His research interests include quantum transport and
+%% device-level NEGF simulation, differentiable and physics-informed scientific
+%% machine learning for semiconductor devices, and quantum computing for
+%% engineering applications.
+%% \end{IEEEbiographynophoto}
+%% 
+
+\end{document}

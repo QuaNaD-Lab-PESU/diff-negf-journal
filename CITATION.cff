@@ -1,19 +1,36 @@
 cff-version: 1.2.0
-message: "If you use this software or manuscript, please cite it as below."
-title: "Verified Differentiable NEGF for Device Inverse Design: From Transmission Targets to Synaptic Weight-Update Characteristics"
+title: >-
+  diff-negf-journal: A Verified Differentiable NEGF Stack for
+  Quantum-Transport Device Inverse Design
+message: >-
+  If you use this software, please cite both the archived release
+  and the accompanying article.
+type: software
 authors:
-  - family-names: "Goutham Kumar"
-    given-names: "Shreyus"
-    orcid: "https://orcid.org/0000-0002-4713-5362"
-    affiliation: "QuaNaD Lab, Department of Electronics and Communication Engineering, PES University - Electronic City Campus, Bengaluru, India"
-version: "1.0.0"
-date-released: "2026-08-11"
+  - given-names: Shreyus
+    family-names: Goutham Kumar
+    email: shreyasgouatham@pes.edu
+    affiliation: >-
+      Quantum and Nano Devices (QuaNaD) Laboratory, Department of
+      Electronics and Communication Engineering, PES University -
+      Electronic City Campus, Bengaluru, India
+    orcid: 'https://orcid.org/0000-0002-4713-5362'
+repository-code: 'https://github.com/QuaNaD-Lab-PESU/diff-negf-journal'
 license: MIT
-repository-code: "https://github.com/QuaNaD-Lab-PESU/diff-negf-journal"
+version: v1.0.0
+# doi: 10.5281/zenodo.XXXXXXXX      # <- fill in after minting the release DOI
+keywords:
+  - NEGF
+  - quantum transport
+  - automatic differentiation
+  - adjoint method
+  - inverse design
+  - differentiable physics
+  - analog in-memory computing
 references:
   - type: software
-    title: "diff-negf: verified differentiable effective-mass NEGF solver"
-    doi: "10.5281/zenodo.21510020"
+    title: 'diff-negf: differentiable NEGF solver (Layer I codebase)'
     authors:
-      - family-names: "Goutham Kumar"
-        given-names: "Shreyus"
+      - given-names: Shreyus
+        family-names: Goutham Kumar
+    doi: 10.5281/zenodo.21510020

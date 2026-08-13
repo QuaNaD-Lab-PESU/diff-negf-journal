@@ -1,29 +1,35 @@
-# LaTeX build artefacts
-paper/*.aux
-paper/*.log
-paper/*.out
-paper/*.bbl
-paper/*.blg
-paper/*.synctex.gz
-paper/*.fdb_latexmk
-paper/*.fls
-paper/*.toc
-
-# Python
-__pycache__/
+# --- run artifacts (regenerable; must not enter history) ---
+src/s6_cache.npz
+**/s6_cache.npz
+*.npy.tmp
 *.pyc
+__pycache__/
+.ipynb_checkpoints/
+
+# --- LaTeX build products (keep main.pdf, drop the rest) ---
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.spl
+
+# --- environment / editor / OS ---
 .venv/
 venv/
-
-# OS / editor
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-.DS_Store
-*.swp
+env/
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
+desktop.ini
 
-# OneDrive conflict copies
-*-Conflict*
-*conflicted copy*
+# --- OneDrive sync leftovers ---
+*.tmp
+~$*
