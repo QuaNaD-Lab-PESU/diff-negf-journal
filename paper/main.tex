@@ -1369,6 +1369,58 @@ introduced in PyTorch~2.10 and silently misreads tensor metadata under
 PyTorch~$\ge$2.13, so its usable window is PyTorch 2.10--2.12; the results
 above use the pin \texttt{torch==2.12.0}. No Windows wheels are published for
 this release. We report the packaging contradiction upstream.}
+\subsection{Elastic Dephasing Robustness}\label{sec:dephasing}
+The staircases above are computed in the coherent limit, so a natural objection
+is that the designed linearity might rest on an interference feature that
+scattering would erase. We test this with the B\"uttiker-probe construction: a
+fictitious voltage probe of retarded self-energy $-i\gamma/2$ is attached to
+every interior site, and each probe carries zero net current, randomising phase
+and momentum elastically without energy relaxation. In linear response the
+effective two-terminal conductance follows from the thermally averaged
+multi-terminal transmission matrix with the probe block eliminated under the
+zero-current condition. The self-consistent potential of each state is frozen
+at its coherent solution, so the sweep isolates the transport effect of
+dephasing at identical electrostatics and the $\gamma=0$ column reproduces the
+coherent staircases of Sec.~\ref{sec:multistate} and
+Sec.~\ref{sec:campaigns} exactly; both devices run on the same
+$a=0.05$~nm lattice, so a given $\gamma$ is the same scattering rate per unit
+length for each. The probe machinery is unit-tested against dense inversion
+($\sim\!10^{-14}$ relative) and respects the single-mode ballistic bound
+$G_{\mathrm{eff}}\le 2e^2/h$ at every $\gamma$; five such gates run ahead of
+the campaign.
+
+The ladder spans $\gamma = 10^{-4}$ to $5\times10^{-2}$~eV, i.e.\ phase
+coherence lengths $\ell_\phi = a\,\Gamma_L(E_F)/\gamma$ from $\sim$2~$\mu$m
+down through $22.5$~nm---the device length---at $\gamma=10^{-2}$~eV to
+$4.5$~nm, the barrier scale, at $\gamma=5\times10^{-2} \approx 2k_BT$.
+Figure~\ref{fig:12} shows the outcome. Both staircases remain strictly
+monotonic at every dephasing strength, and the champion's linearity advantage
+persists across the whole ladder: the ratio
+$\mathrm{NL}_{\mathrm{base}}/\mathrm{NL}_{\mathrm{champ}}$ drifts only from
+$1.81$ in the coherent limit to $1.71$ at $2k_BT$, where
+$\mathrm{NL} = 0.213$ against $0.124$. Dephasing smooths residual resonant
+structure, so both devices become mildly \emph{more} linear, while dynamic
+range degrades as incoherent transport lifts the off-state floor. There the
+designed device is again the more robust, retaining $56\%$ of its on/off ratio
+at $2k_BT$ against $27\%$ for the un-designed baseline, its thinner and lower
+barrier being less tunnelling-dominated. The inverse design shapes the barrier
+profile rather than exploiting a sharp interference feature, and its advantage
+is a property of that profile rather than of phase coherence.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig12_dephasing.png}
+\caption{Elastic dephasing robustness under site-resolved B\"uttiker probes
+(frozen coherent potentials, linear response at 300~K). (a)~Staircase
+nonlinearity and (b)~on/off ratio versus dephasing strength $\gamma$ for the
+inverse-designed champion and the un-designed baseline; dashed lines mark the
+coherent values, the dotted line marks $k_BT$. The champion's linearity
+advantage ($1.71$--$1.81\times$) and the monotonicity of both staircases
+persist to $\gamma = 2k_BT$, where $\ell_\phi \approx 4.5$~nm is comparable to
+the barrier width.}
+\label{fig:12}
+\end{figure}
+
 \section{Cross-Cutting Methodological Findings}\label{sec:findings}
 Building both layers under the same verification discipline surfaced a set of
 failure modes that are invisible in a forward-only workflow and that, in our
@@ -1474,9 +1526,12 @@ re-simulated champions and a measured system-level accuracy delta in the
 self-consistent layer---on hardware no larger than a laptop. The limitations
 are stated explicitly.
 
-\emph{Physics.} Both layers are one-dimensional, effective-mass and coherent;
-phonon and other inelastic scattering channels are absent, as is quasi-1D
-multi-band structure. In the coherent layer, electrostatic self-consistency is
+\emph{Physics.} Both layers are one-dimensional and effective-mass, and the
+transport is coherent except for the elastic-dephasing study of
+Sec.~\ref{sec:dephasing}, which shows the design advantage to survive
+phase-breaking to $\gamma \approx 2k_BT$; phonon and other \emph{inelastic}
+scattering channels, which additionally relax energy, remain absent, as does
+quasi-1D multi-band structure. In the coherent layer, electrostatic self-consistency is
 by construction absent; the self-consistent layer supplies it, but only in 1D
 with a quasi-static polarisation abstraction that ignores switching kinetics
 (nucleation-limited switching, wake-up); coupling the adjoint to a kinetic
